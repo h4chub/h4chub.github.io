@@ -1,4 +1,15 @@
-[{
-  "relation": ["delegate_permission/common.handle_all_urls"],
-  "target": { "namespace": "android_app", "package_name": "io.github.h4chub.spotless", "sha256_cert_fingerprints": ["C1:C7:DD:5C:F0:D6:26:4D:4F:50:51:CE:43:E3:A6:A7:62:70:11:99:20:EA:D8:8E:35:56:8E:BB:A4:17:FF:E0"] }
-}]
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "io.github.h4chub.spotless",
+      "sha256_cert_fingerprints": [
+        "C1:C7:DD:5C:F0:D6:26:4D:4F:50:51:CE:43:E3:A6:A7:62:70:11:99:20:EA:D8:8E:35:56:8E:BB:A4:17:FF:E0",
+        "4F:17:B2:6A:8B:6A:8F:C8:BB:27:19:9B:93:ED:AF:9C:B1:A0:D9:AE:D1:20:57:BE:D5:17:A6:74:9B:05:40:AB"
+      ]
+    }
+  }
+]
