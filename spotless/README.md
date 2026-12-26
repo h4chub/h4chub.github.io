@@ -39,6 +39,7 @@ Swap tool hand on the sheet and A and X swap too.
 - `src/sheet.js` the clipboard: paper, pen strokes, page turns. `src/ui.js` the tool ring.
 - `src/mates.js` the mates list: who is on a job, one-tap join.
 - `src/net.js` co-op. Uses the free PeerJS server to match players; `?peer=host:port` points at your own.
+- `src/boot.js` runs first and starts VR when opened as an app; `log.html` shows what happened on the last launch
 - `src/main.js` input, menus, game loop
 
 three.js and PeerJS are MIT licensed. Archivo and Nanum Pen Script are under the SIL Open Font License.

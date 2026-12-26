@@ -1,0 +1,7 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Spotless launch log</title>
+<style>body{margin:0;padding:28px;background:#f7d94c;color:#1b1a15;font:600 22px/1.5 monospace;white-space:pre-wrap;overflow-wrap:anywhere}</style></head>
+<body><script>
+let j=null;try{j=JSON.parse(localStorage.getItem('spotless.launch'))}catch{}
+document.body.textContent=j?'Last launch: '+j.at+'\n'+j.url+'\n\n'+j.lines.join('\n')+'\n\n'+j.ua:'No launch logged yet. Open the Spotless app, then come back here.';
+</script></body></html>

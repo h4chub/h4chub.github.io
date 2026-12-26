@@ -15,7 +15,7 @@ import { Body, APE_EYE } from './body.js';
 
 const $ = id => document.getElementById(id), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const store = { get: (k, d) => { try { return JSON.parse(localStorage.getItem('spotless.' + k)) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem('spotless.' + k, JSON.stringify(v)); } catch {} } };
-const params = new URLSearchParams(location.search), APP = params.has('app') || matchMedia('(display-mode: standalone)').matches;
+const params = new URLSearchParams(location.search), BOOT = window.BOOT, APP = BOOT.app;
 const PCOL = ['#ff9a3c', '#5b8cff', '#f060ad', '#7ddc4a'], PINK = ['#b8480a', '#1d3fbf', '#b81e6e', '#2f7d1c']; // confetti, and each player's pen
 await Promise.all([loadProps(), loadThumbs(), ...['500 20px Archivo', '900 20px Archivo', '20px Pen'].map(f => document.fonts.load(f).catch(() => {}))]).catch(e => { $('err').textContent = 'Could not load the models: ' + e.message; throw e; });
 
@@ -219,7 +219,7 @@ function drawSheet(g, p) {
     p.spot('exit', 60, 1324, 250, 74, exit); p.text('Clock off', 76, 1373, 36, 700); p.text('X puts this away while you work', 954, 1371, 29, 500, C.soft, 'right');
   } else if (r === 'solo' || r === 'host') {
     const solo = r === 'solo'; letterhead(p); p.text(solo ? 'Where’s the mess?' : 'Which site are you starting?', 70, 306, 40, 500);
-    const at = [[84, 372], [548, 384], [80, 846], [552, 836]], ids = solo ? ['pool', 'garage', 'diner', 'room'] : ['pool', 'garage', 'diner']; ids.forEach((id, i) => photo(p, id, ...at[i], 396, 316, [-.022, .017, .02, -.012][i], () => solo ? (id === 'room' ? scanRoom() : startMap(id)) : hostGame(id), id === 'room' && !S.xrAR));
+    const at = [[84, 372], [548, 384], [80, 846], [552, 836]], ids = solo ? ['pool', 'garage', 'diner', 'room'] : ['pool', 'garage', 'diner']; ids.forEach((id, i) => photo(p, id, ...at[i], 396, 316, [-.022, .017, .02, -.012][i], () => solo ? (id === 'room' ? askForScan() : startMap(id)) : hostGame(id), id === 'room' && !S.xrAR));
     if (joinMsg) p.pen(joinMsg, 74, 1296, 46, { color: C.red }); else if (!solo) { g.font = print(32, 500); g.fillStyle = C.ink; wrap(g, 'You get a job number. Read it out and your mates can turn up any time.', 552, 930, 400, 44); } backRow(p, solo ? 'home' : 'coop');
   } else if (r === 'coop') {
     letterhead(p); let y = p.row('host', 212, 150, 'I’ll start one', '', () => { joinMsg = ''; go('host'); }, { px: 66 }); y = p.row('join', y, 150, 'I’ve got a job number', '', () => { code = ''; joinMsg = ''; go('join'); }, { px: 66 });
@@ -424,7 +424,8 @@ function drawMe(dt) {
 
 // ---------- frame ----------
 const timer = { last: 0 }, am = new THREE.Matrix4(), aimM = () => { toolRoot.updateWorldMatrix(true, false); return am.copy(toolRoot.matrixWorld); };
-renderer.setAnimationLoop((now, frame) => step(Math.min(0.05, (now - timer.last) / 1000 || 0.016), (timer.last = now), frame));
+// a frame always gets drawn. Without one the headset would sit on its loading screen for good.
+let broke = 0; renderer.setAnimationLoop((now, frame) => { try { step(Math.min(0.05, (now - timer.last) / 1000 || 0.016), (timer.last = now), frame); } catch (e) { if (broke++ < 5) { BOOT.log('frame: ' + e.message + ' ' + (e.stack || '').split('\n')[1]); console.error(e); } renderer.render(scene, camera); } });
 function step(dt, now, frame) {
   env.uTime.value = now / 1000 % 1000; readInput(); if (!S.pc && !renderer.xr.isPresenting) { const a = now / 14000; camera.position.set(Math.sin(a) * 0.5 + 0.3, 1.25, 1.75); camera.rotation.set(-0.16, Math.sin(a) * 0.12 + 0.05, 0, 'YXZ'); acting(now); } else if (S.pc && S.mode === 'home') acting(now);
   rig.updateMatrixWorld(true); updateAim(); if (frame && renderer.xr.isPresenting) roomFrame(frame, renderer.xr.getReferenceSpace(), dt);
@@ -449,12 +450,19 @@ function step(dt, now, frame) {
 }
 
 // ---------- entering and leaving ----------
-async function enterXR() {
+async function enterXR(given, then) {
   initAudio(); $('err').textContent = ''; const mode = S.xrAR ? 'immersive-ar' : 'immersive-vr';
-  try { const s = await navigator.xr.requestSession(mode, { optionalFeatures: ['local-floor', 'plane-detection', 'mesh-detection', 'layers'] }); S.pc = false; clearLevel(); $('landing').hidden = true; await renderer.xr.setSession(s); renderer.xr.setFoveation(0.7); if (s.supportedFrameRates?.includes?.(90)) s.updateTargetFrameRate(90).catch(() => {});
-    s.addEventListener('end', leave); let n = 0; const wait = () => (n++ < 12 ? s.requestAnimationFrame(wait) : (S.mode = 'home', openMenu('home'))); s.requestAnimationFrame(wait); } catch (e) { $('err').textContent = 'VR did not start: ' + e.message; throw e; }
+  try {
+    const s = given || await navigator.xr.requestSession(mode, { optionalFeatures: BOOT.SCAN }); S.pc = false; clearLevel(); $('landing').hidden = true; await renderer.xr.setSession(s); BOOT.log('session handed to the game'); renderer.xr.setFoveation(0.7); if (s.supportedFrameRates?.includes?.(90)) s.updateTargetFrameRate(90).catch(() => {});
+    if (s.enabledFeatures?.includes?.('plane-detection')) store.set('scene', 1); s.addEventListener('end', leave); let n = 0; const wait = () => { if (++n === 1) BOOT.log('first frame'); if (n < 12) s.requestAnimationFrame(wait); else { BOOT.log('in'); if (then) then(); else { S.mode = 'home'; openMenu('home'); } } }; s.requestAnimationFrame(wait);
+  } catch (e) { BOOT.log('VR failed: ' + e.name + ' ' + e.message); $('err').textContent = 'VR did not start: ' + e.message; given?.end().catch(() => {}); throw e; }
 }
-function leave() { net.close(); dropPlayers(); tut.on = false; menu.show(false); tut.panel.mesh.visible = false; wheel.close(); showTool(false); dot.visible = pen.visible = false; voice(null, 0); S.pc = false; S.scan = null; S.mode = 'landing'; $('landing').hidden = false; $('cross').hidden = true; rig.position.set(0, 0, 0); rig.rotation.y = 0; size(); backdrop(); }
+// the app launches without room scanning. Picking My room restarts VR with it, which is when the headset asks for permission.
+async function askForScan() {
+  const old = renderer.xr.getSession(); if (!old || !old.enabledFeatures || old.enabledFeatures.includes('plane-detection')) return scanRoom(); S.swap = true; let s = null, ok = true;
+  try { await old.end(); await new Promise(r => setTimeout(r, 60)); try { s = await navigator.xr.requestSession('immersive-ar', { optionalFeatures: BOOT.SCAN }); } catch (e) { BOOT.log('scan refused: ' + e.message); ok = false; s = await navigator.xr.requestSession('immersive-ar', { optionalFeatures: BOOT.BASE }); } S.swap = false; await enterXR(s, () => { scanRoom(); if (!ok) { S.scan = null; S.scanFail = true; joinMsg = 'The headset won’t share your room with me. A plain box works too.'; menu.render(); } }); } catch (e) { S.swap = false; BOOT.log('restart failed: ' + e.message); APP ? location.reload() : leave(); }
+}
+function leave() { if (S.swap) return; net.close(); dropPlayers(); tut.on = false; menu.show(false); tut.panel.mesh.visible = false; wheel.close(); showTool(false); dot.visible = pen.visible = false; voice(null, 0); S.pc = false; S.scan = null; S.mode = 'landing'; $('landing').hidden = false; $('cross').hidden = true; rig.position.set(0, 0, 0); rig.rotation.y = 0; size(); backdrop(); }
 function exit() { if (renderer.xr.isPresenting) renderer.xr.getSession().end(); else leave(); if (APP) window.close(); }
 async function backdrop() {
   clearLevel(); S.mapId = 'pool'; const t = (S.token = {}), L = await makeLevel('pool', 77); if (S.token !== t) return L.dispose(); S.level = L; scene.add(L.group); scene.fog = new THREE.FogExp2(env.uFogC.value.getHex(), env.uFogD.value * 1.6); hemi.color.copy(env.uSky.value); hemi.groundColor.copy(env.uGround.value); hemi.intensity = 1.7; sun.color.copy(env.uSunC.value); sun.position.copy(env.uSun.value).multiplyScalar(5); sun.intensity = 1.8;
@@ -465,6 +473,8 @@ function acting(now) { for (const c of S.cast || []) { const t = now / 1000 + c.
 $('vr').onclick = () => enterXR().catch(() => {}); $('pc').onclick = async () => { initAudio(); S.pc = true; $('landing').hidden = true; mouse.yaw = 0; mouse.pitch = 0; camera.position.set(0.2, 1.2, 1.75); camera.rotation.set(0, 0, 0); rig.updateMatrixWorld(true); S.mode = 'home'; openMenu('home'); };
 (async () => {
   const has = m => navigator.xr?.isSessionSupported(m).catch(() => false) ?? false; S.xrAR = !!(await has('immersive-ar')); const vr = S.xrAR || (await has('immersive-vr')); $('get').hidden = APP; $('vr').disabled = !vr; $('vrt').textContent = vr ? 'Put the headset on' : 'Needs a Quest'; $('vrs').textContent = vr ? 'Your own room, or one of our sites' : 'Open this page in the headset’s browser'; if (matchMedia('(pointer: coarse)').matches && !vr) $('pc').hidden = true;
-  if (APP && vr) { try { await enterXR(); return; } catch {} } backdrop();
+  if (!APP) return backdrop();
+  // the session usually arrives before the game has loaded. If it is late, wait for it however long it takes.
+  BOOT.log('game loaded'); let on = false; setTimeout(() => { if (!on) backdrop(); }, 4000); for (let i = 0; i < 3 && !on; i++) { const s = await BOOT.session(); on = true; S.xrAR = BOOT.mode === 'immersive-ar'; await enterXR(s).catch(() => { on = false; }); }
 })();
 if (params.has('test')) window.spotless = { spotlessApe, S, net, step, aim, mouse, keys, rig, camera, scene, renderer, menu, tut, wheel, equip, startMap, hostGame, joinGame, complete, pct, castLevel, scanRoom, go, menuRoute: () => menuRoute, mates, head, enterXR, body, stats: () => stats, me: () => me };
