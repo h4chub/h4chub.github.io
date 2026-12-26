@@ -25,6 +25,7 @@ button b{font-size:27px;font-weight:800;letter-spacing:-.02em;line-height:1.1}bu
 button i::after{content:"";position:absolute;left:12px;top:-12px;width:16px;height:34px;border:solid #1d3fbf;border-width:0 6px 6px 0;border-radius:3px;transform:rotate(38deg);opacity:0}
 button:hover:enabled i::after,button:focus-visible i::after{opacity:1}button:hover:enabled{background:linear-gradient(#ffab33,#ffab33) 0 50%/100% 82% no-repeat}
 button:focus-visible{outline:3px solid #1d3fbf;outline-offset:2px}button:active:enabled{transform:translateY(1px)}button:disabled{opacity:.5;cursor:default}
+#get{display:block;padding:14px 0 0;border-top:2px solid #1b1a15;color:inherit;font-size:16px;font-weight:700}#get:focus-visible{outline:3px solid #1d3fbf}
 #err{color:#a81f13;font-weight:600;font-size:15px}#err:not(:empty){padding-top:10px;border-top:2px solid #1b1a15}
 #cross{position:fixed;left:50%;top:50%;width:4px;height:4px;margin:-2px;border-radius:50%;background:#fff;opacity:.75;mix-blend-mode:difference;pointer-events:none}
 </style>
@@ -36,6 +37,7 @@ button:focus-visible{outline:3px solid #1d3fbf;outline-offset:2px}button:active:
   <p>You’re a monkey with no legs and a pressure washer. There’s a lot to do.</p>
   <button id="vr" disabled><i></i><b id="vrt">Looking for a headset</b><span id="vrs">One second</span></button>
   <button id="pc"><i></i><b>Play it here</b><span>Mouse and keyboard</span></button>
+  <a id="get" href="get.html">Get it as an app on your Quest</a>
   <div id="err" role="alert"></div>
 </main>
 <div id="cross" hidden></div>
