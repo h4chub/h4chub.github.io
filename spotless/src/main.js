@@ -3,8 +3,9 @@ import { env } from './grime.js';
 import { makeLevel, fakeRoom, MAPS } from './maps.js';
 import { TOOLS, TICK, toolIndex, toolModel, setHead, restHead, Jet, Particles } from './tools.js';
 import { Wheel } from './ui.js';
-import { Clipboard, C, print, wrap, tick, loop, scribble, tally, engrave, stamp, tape } from './sheet.js';
-import { initAudio, voice, sfx } from './audio.js';
+import { Clipboard, C, print, wrap, tick, loop, scribble, tally, engrave, stamp, nametag } from './sheet.js';
+import { Mates, cleanName, isId, spaced, peerOf } from './mates.js';
+import { initAudio, voice, sfx, space, turnStroke } from './audio.js';
 import { Net, deflate, inflate } from './net.js';
 import { Tutorial } from './tutorial.js';
 import { loadProps, loadThumbs, THUMBS, group } from './assets.js';
@@ -32,7 +33,7 @@ const dot = new THREE.Mesh(new THREE.CircleGeometry(0.0021, 20), new THREE.MeshB
 const size = () => { const w = innerWidth, h = innerHeight; if (!renderer.xr.isPresenting) renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); }; addEventListener('resize', size); size();
 
 // ---------- state ----------
-const S = { mode: 'landing', level: null, tool: 0, last: 1, time: 0, vision: 0, combo: 0, comboT: 0, pc: false, hand: store.get('hand', 'right'), arms: store.get('arms', 1), acc: 0, results: false, planes: null, seed: 1, mapId: null, score: 0, players: new Map(), busy: false, note: '', only: null, xrAR: false };
+const S = { mode: 'landing', level: null, tool: 0, last: 1, time: 0, vision: 0, combo: 0, comboT: 0, pc: false, hand: store.get('hand', 'right'), arms: store.get('arms', 1), acc: 0, results: false, planes: null, seed: 1, mapId: null, score: 0, players: new Map(), busy: false, asked: new Map(), sent: new Set(), page: 0, note: '', only: null, xrAR: false };
 const freshStats = () => ({ moved: 0, removed: Object.fromEntries(TOOLS.map(t => [t.id, 0])), foam: 0, litter: 0, visions: 0, tool: 'washer' });
 let stats = freshStats();
 const isPC = () => S.pc, tut = new Tutorial(scene, isPC);
@@ -97,10 +98,10 @@ function complete(s, mine) {
 // news goes on the job sheet. A nudge in the free hand says there is something to read.
 function say(text) { S.note = text; buzz(offCtrl(), .6, 90); if (menu.open) menu.dirty = true; }
 
-const tipW = V(), tmp = V(), tmp2 = V(), nm = new THREE.Matrix4(), pq = new THREE.Quaternion(), iq = new THREE.Quaternion(), hx = V(), hy = V(); let useInfo = null, hitS = null;
+const tipW = V(), tmp = V(), tmp2 = V(), nm = new THREE.Matrix4(), pq = new THREE.Quaternion(), iq = new THREE.Quaternion(), hx = V(), hy = V(); let useInfo = null, hitS = null, lastA = null, turnT = 0; const dirA = V(), now2 = () => performance.now();
 // ---------- washing each other ----------
 const apeOf = id => id === net.id ? me : S.players.get(id)?.ape, wet = new Map(), RQ = 2000, rest = V();
-const nameOf = id => id === net.id ? 'You' : 'Player ' + (id + 1);
+const nameOf = id => id === net.id ? 'You' : S.players.get(id)?.name || 'Player ' + (id + 1);
 // whichever is closer, the wall or a monkey. You can also hose your own free hand.
 function castApe(hit, T) {
   let best = hit; const go = (ape, id, only) => { if (!ape?.wash || !ape.root.visible) return; const h = ape.wash.ray(aim.o, aim.d, Math.min(T.reach, best ? best.t : T.reach), T.kind === 'jet' ? .035 : .015, only); if (h) best = { s: { normal: h.n, name: nameOf(id), done: ape.wash.clean, frac: ape.wash.frac }, t: h.t, p: h.p, rest: h.rest, id, ape }; };
@@ -153,6 +154,7 @@ function tool(dt) {
       for (let i = 1; i <= n; i++) { const k = i / n, a = n > 1 ? edge.a.clone().lerp(A, k) : A, b = n > 1 ? edge.b.clone().lerp(B, k) : B, d = [S.tool, a.x * Q, a.y * Q, a.z * Q, b.x * Q, b.y * Q, b.z * Q].map(Math.round); got += applySplat(d, 0, true); if (net.active) batch.push(...d); }
       edge = { a: A.clone(), b: B.clone(), tool: S.tool }; if (T.id === 'foam') stats.foam++;
     }
+    if (T.kind === 'pad') { if (A && lastA && speed > .3) { tmp2.copy(A).sub(lastA); if (tmp2.dot(dirA) < -1e-5 && now2() - turnT > 90) { turnT = now2(); turnStroke(T.id, speed / 2); } if (tmp2.lengthSq() > 4e-6) dirA.copy(tmp2); } lastA = A ? (lastA || V()).copy(A) : null; }
     stats.removed[T.id] += got; S.score += got; if (T.kind === 'suck') suck(dt); effects(T, hit, A, B, got, speed, dt);
     const contact = !!hit, k = T.kind === 'pad' ? (contact ? Math.min(1, speed / 1.2) : 0) : 1; voice(T.id, k, T.kind === 'pad' ? speed / 2.2 : contact ? (got ? 1 : 0.5) : 0);
     buzz(toolCtrl(), T.kind === 'pad' ? (contact ? 0.12 + Math.min(0.5, speed * 0.22) + (got ? 0.12 : 0) : 0) : 0.2 + (got ? 0.22 : 0), 26);
@@ -188,10 +190,10 @@ function equip(i, quiet) { if (i !== S.tool) { S.last = S.tool; if (!quiet) { sf
 const showTool = v => models.forEach((m, j) => { m.visible = v && j === S.tool; });
 
 // ---------- the job sheet ----------
-let menuRoute = 'home', code = '', joinMsg = '';
+let menuRoute = 'home', code = '', joinMsg = '', picked = null;
 const menu = new Clipboard(drawSheet); scene.add(menu.root);
-const DEPTH = { home: 0, solo: 1, coop: 1, join: 2, host: 2, scan: 2, loading: 3, pause: 4, pause2: 5, results: 5 };
-const go = r => { const b = DEPTH[r] < DEPTH[menuRoute]; menuRoute = r; menu.turn(b); };
+const DEPTH = { home: 0, solo: 1, coop: 1, join: 2, host: 2, add: 2, mate: 2, scan: 2, loading: 3, pause: 4, pause2: 5, results: 5 };
+const go = r => { if (r === 'coop') mates.next = 0; const b = DEPTH[r] < DEPTH[menuRoute]; menuRoute = r; menu.turn(b); };
 const jobNo = () => net.code || String(1000 + S.seed % 9000), mapName = () => MAPS[S.mapId]?.name || 'My room', inPlay = () => ['play', 'pause'].includes(S.mode);
 // the jobs on this site: surfaces that share a name are one line
 const jobs = () => { const m = new Map(); for (const f of S.level.surfaces) { const j = m.get(f.name) || { name: f.name, n: 0, done: 0 }; j.n++; j.done += +f.done; m.set(f.name, j); } return [...m.values()]; };
@@ -220,20 +222,27 @@ function drawSheet(g, p) {
     const at = [[84, 372], [548, 384], [80, 846], [552, 836]], ids = solo ? ['pool', 'garage', 'diner', 'room'] : ['pool', 'garage', 'diner']; ids.forEach((id, i) => photo(p, id, ...at[i], 396, 316, [-.022, .017, .02, -.012][i], () => solo ? (id === 'room' ? scanRoom() : startMap(id)) : hostGame(id), id === 'room' && !S.xrAR));
     if (joinMsg) p.pen(joinMsg, 74, 1296, 46, { color: C.red }); else if (!solo) { g.font = print(32, 500); g.fillStyle = C.ink; wrap(g, 'You get a job number. Read it out and your mates can turn up any time.', 552, 930, 400, 44); } backRow(p, solo ? 'home' : 'coop');
   } else if (r === 'coop') {
-    letterhead(p); p.text('Who’s in charge?', 70, 306, 40, 500); p.rule(342); let y = p.row('host', 342, 230, 'I’ll start one', 'You get a job number to read out', () => { joinMsg = ''; go('host'); }, { px: 88, box: 84 }); y = p.row('join', y, 230, 'I’m turning up', 'Type the number your mate reads out', () => { code = ''; joinMsg = ''; go('join'); }, { px: 88, box: 84 });
-    g.font = print(34, 500); g.fillStyle = C.ink; wrap(g, 'Headsets and computers can work together. Nobody ever sees your real room.', 72, y + 84, 860, 48); backRow(p, 'home');
-  } else if (r === 'join') {
-    letterhead(p); p.text('Job number', 70, 306, 40, 500); for (let i = 0; i < 4; i++) { const x = 72 + i * 224; g.strokeStyle = C.ink; g.lineWidth = i === code.length ? 9 : 4; g.strokeRect(x, 340, 204, 210); if (code[i]) p.pen(code[i], x + 102, 520, 230, { align: 'center', rot: (i % 2 ? .05 : -.04) }); }
+    letterhead(p); let y = p.row('host', 212, 150, 'I’ll start one', '', () => { joinMsg = ''; go('host'); }, { px: 66 }); y = p.row('join', y, 150, 'I’ve got a job number', '', () => { code = ''; joinMsg = ''; go('join'); }, { px: 66 });
+    p.text('Mates', 70, 604, 40, 500); p.spot('add', 700, 556, 264, 68, () => { code = ''; joinMsg = ''; go('add'); }); p.text('+ Add a mate', 954, 603, 36, 700, C.ink, 'right'); p.rule(632); const L = mates.sorted(); S.page = Math.min(S.page || 0, Math.max(0, Math.ceil(L.length / 6) - 1));
+    if (!L.length) { g.font = print(34, 500); g.fillStyle = C.ink; wrap(g, 'Nobody yet. Play a job with someone and tap their name on the job sheet, or swap mate numbers.', 72, 700, 860, 48); }
+    L.slice(S.page * 6, S.page * 6 + 6).forEach((m, i) => { const ry = 632 + i * 84, on = mates.on.get(m.id), h = 84; p.spot('m' + m.id, 70, ry + 4, on ? 560 : 884, h - 7, () => { picked = m; go('mate'); }); p.pen(m.name || spaced(m.id), 80, ry + 60, 66, { rot: 0, color: on ? C.pen : C.soft }); if (on) { p.spot('go' + m.id, 662, ry + 4, 292, h - 7, () => joinMate(m)); p.text('On a job', 650, ry + 53, 28, 500, C.ink, 'right'); p.text('Join ›', 940, ry + 57, 46, 800, C.ink, 'right'); } else p.text(on === false ? 'Not working' : 'Checking', 940, ry + 53, 28, 500, C.soft, 'right'); p.rule(ry + h, 1.5); });
+    if (L.length > 6) { p.spot('more', 760, 1142, 204, 60, () => { S.page = (S.page + 1) % Math.ceil(L.length / 6); p.dirty = true; }, { now: 1 }); p.text('More ›', 954, 1184, 34, 700, C.ink, 'right'); }
+    if (joinMsg) p.pen(joinMsg, 76, 1190, 54, { color: C.red }); p.rule(1216); p.text('You’re', 76, 1275, 32, 500); p.pen(mates.me.name, 184, 1280, 66, { rot: 0 }); p.text('Mate number', 660, 1275, 32, 500, C.ink, 'right'); p.pen(spaced(mates.me.id), 950, 1281, 62, { rot: 0, align: 'right' }); backRow(p, 'home');
+  } else if (r === 'mate') {
+    const m = picked; letterhead(p); p.pen(m.name || 'No name yet', 74, 330, 120); p.text('Mate number ' + spaced(m.id), 76, 392, 34, 500); p.rule(430); const on = mates.on.get(m.id); let y = p.row('goin', 430, 170, on ? 'Join them' : 'Not on a job right now', '', () => joinMate(m), { px: 60, off: !on }); p.row('drop', y, 170, 'Take them off my list', 'They keep you on theirs', () => { mates.drop(m.id); go('coop'); }, { px: 60 }); backRow(p, 'coop');
+  } else if (r === 'join' || r === 'add') {
+    const add = r === 'add', n = add ? 8 : 4, bw = add ? 98 : 204, st = add ? 110 : 224; letterhead(p); p.text(add ? 'Their mate number' : 'Job number', 70, 306, 40, 500); for (let i = 0; i < n; i++) { const x = 72 + i * st + (add && i > 3 ? 14 : 0); g.strokeStyle = C.ink; g.lineWidth = i === code.length ? 9 : 4; g.strokeRect(x, 340, bw, add ? 150 : 210); if (code[i]) p.pen(code[i], x + bw / 2, add ? 468 : 520, add ? 160 : 230, { align: 'center', rot: (i % 2 ? .05 : -.04) }); }
+    if (add && !joinMsg) p.text('It’s at the bottom of their Mates page', 72, 556, 32, 500, C.soft);
     if (joinMsg) { g.font = '62px Pen'; g.fillStyle = joinMsg.startsWith('Looking') ? C.pen : C.red; wrap(g, joinMsg, 74, 626, 880, 56); }
     const X = 72, Y = 706, w = 293, h = 146; '123456789<0'.split('').forEach((c, i) => { const col = i < 9 ? i % 3 : i - 9, row = i < 9 ? (i / 3) | 0 : 3, x = X + col * w, y = Y + row * h; p.spot('k' + c, x + 6, y + 6, w - 12, h - 12, () => key(c), { now: 1 }); p.text(c === '<' ? 'Rub out' : c, x + w / 2, y + h / 2 + (c === '<' ? 13 : 30), c === '<' ? 38 : 84, c === '<' ? 700 : 800, C.ink, 'center'); }); g.fillStyle = C.ink; for (let i = 0; i < 5; i++) g.fillRect(X, Y + i * h, w * 3, 2); for (const i of [1, 2]) g.fillRect(X + i * w, Y, 2, h * 4); backRow(p, 'coop');
   } else if (r === 'pause') {
     if (!S.level) return; letterhead(p, 1); if (net.active) { loop(g, 712, 122, 276, 92, 1, 6, 7); p.text('Mates join with this number', 954, 256, 28, 500, C.soft, 'right'); } p.text(mapName(), 68, 306, 66, 800, C.ink, 'left', -2); p.text('On site ' + clock(S.time), 70, 358, 32, 500); p.pen(pct() + '%', 950, 366, 142, { align: 'right', rot: -.05 }); p.rule(386);
-    const L = jobs(), trash = S.level.debris, bin = trash.filter(d => d.state).length, h = Math.min(78, (S.players.size ? 668 : 750) / (L.length + 1)); let y = 386, now = 0; L.concat({ name: 'Litter', n: trash.length, done: bin, trash: 1 }).forEach(j => {
+    const L = jobs(), trash = S.level.debris, bin = trash.filter(d => d.state).length, h = Math.min(78, (S.players.size ? 640 : 750) / (L.length + 1)); let y = 386, now = 0; L.concat({ name: 'Litter', n: trash.length, done: bin, trash: 1 }).forEach(j => {
       const id = 'j' + j.name, full = j.done === j.n, x = 70; p.spot(id, x, y + 3, 884, h - 4, () => { if (!full) { S.only = j.trash ? null : j.name; S.vision = 5; stats.visions++; } resume(); }); g.strokeStyle = C.ink; g.lineWidth = 3.5; g.strokeRect(76, y + h / 2 - 17, 34, 34); p.text(j.name, 134, y + h / 2 + 13, 37, 600);
       if (j.trash) p.pen(bin + ' of ' + j.n, 946, y + h / 2 + 18, 56, { align: 'right' }); else if (!full && j.done) tally(g, j.done, 700, y + h / 2 - 19, 38, j.n + j.done); if (!full && !j.trash) p.text(j.n > 1 ? j.n - j.done + ' to go' : '', 946, y + h / 2 + 11, 29, 500, C.soft, 'right');
       if (full) { let k = inkOn.get(j.name); if (k === undefined) { k = 0; inkOn.set(j.name, 0); } if (k < 1) now++; tick(g, 78, y + h / 2 - 20, 42, k, j.name.length * 7 + j.n); } y += h; p.rule(y, 1.5); });
     p.inking = now > 0; y += 46;
-    if (S.players.size) { let x = 72; for (const [id, sc, w] of [[net.id, S.score, me?.wash], ...[...S.players.values()].map(q => [q.id, q.score || 0, q.ape.wash])]) { const tot = S.score + [...S.players.values()].reduce((a, q) => a + (q.score || 0), 0) || 1; p.pen(`${id === net.id ? 'You' : 'P' + (id + 1)} ${Math.round(sc / tot * 100)}%`, x, y + 6, 54, { color: PINK[id] }); p.text(w?.clean ? 'Clean' : 'Needs a wash', x + 2, y + 42, 25, 500); x += 226; } }
+    if (S.players.size) { let x = 72; for (const [id, sc, w] of [[net.id, S.score, me?.wash], ...[...S.players.values()].map(q => [q.id, q.score || 0, q.ape.wash])]) { const tot = S.score + [...S.players.values()].reduce((a, q) => a + (q.score || 0), 0) || 1; const q = S.players.get(id), mid = q?.mid, mate = mid && mates.has(mid), wants = S.asked.has(id); if (q && !mate) p.spot('c' + id, x - 8, y - 42, 218, 124, () => matey(id), { now: 1, off: S.sent.has(id) && !wants }); p.pen(`${id === net.id ? 'You' : nameOf(id)}`, x, y + 6, 54, { color: PINK[id], rot: 0 }); p.text(`${Math.round(sc / tot * 100)}%, ${w?.clean ? 'clean' : 'filthy'}`, x + 2, y + 42, 25, 500); if (q) p.text(mate ? 'Mate' : wants ? 'Wants to be mates' : S.sent.has(id) ? 'Asked them' : '+ Be mates', x + 2, y + 74, 25, mate ? 500 : 800, wants ? C.red : C.ink); x += 226; } }
     TOOLS.forEach((t, i) => { const x = 66 + i * 180, ty = 1186, k = PRINTS[i]; p.spot('t' + i, x, ty - 14, 172, 142, () => { equipAs(i); }, { off: i === S.tool }); g.drawImage(k, x + 16, ty - 24, 140, 140); p.text(['Washer', 'Sponge', 'Foam', 'Squeegee', 'Vacuum'][i], x + 86, ty + 118, 26, 600, C.ink, 'center'); if (i === S.tool) loop(g, x - 2, ty - 22, 176, 158, 1, 31, 6); });
     if (S.note) p.pen(S.note, 72, 1382, 52, { rot: -.012 }); p.spot('over', 748, 1330, 216, 70, () => go('pause2')); p.text('Turn over ›', 954, 1376, 36, 700, C.ink, 'right');
   } else if (r === 'pause2') {
@@ -250,8 +259,14 @@ function drawSheet(g, p) {
   } else { letterhead(p, 1); p.text(joinMsg || 'Getting it filthy', 70, 306, 40, 500); g.strokeStyle = C.ink; g.lineWidth = 5; g.strokeRect(72, 350, 880, 520); g.save(); g.beginPath(); g.rect(75, 353, 874, 514); g.clip(); scribble(g, 60, 380, 890, 460, Math.max(.04, S.load || 0), 9, 13); g.restore(); if (net.role === 'host' && net.code) { p.pen(net.code, 512, 1130, 260, { align: 'center' }); p.text('Read that out. It’s how your mates get in.', 512, 1210, 34, 500, C.ink, 'center'); } }
 }
 function equipAs(i) { resume(); equip(i); }
-function key(c) { if (joinMsg.startsWith('Looking')) return; if (c === '<') code = code.slice(0, -1); else if (code.length < 4) code += c; joinMsg = ''; if (code.length === 4) joinGame(code); menu.dirty = true; }
-addEventListener('keydown', e => { if (S.pc && menu.open && menuRoute === 'join') { if (/^[0-9]$/.test(e.key)) key(e.key); if (e.key === 'Backspace') key('<'); } });
+function key(c) {
+  if (joinMsg.startsWith('Looking')) return; const add = menuRoute === 'add', n = add ? 8 : 4; if (c === '<') code = code.slice(0, -1); else if (code.length < n) code += c; joinMsg = ''; menu.dirty = true; if (code.length < n) return;
+  if (!add) return joinGame(code); const id = code; if (mates.add(id)) { code = ''; go('coop'); } else { code = ''; joinMsg = id === mates.me.id ? 'That’s your own number' : 'Mate numbers don’t start with 0'; sfx.bad(); }
+}
+const joinMate = m => { joinMsg = ''; joinGame('', m); };
+// being mates takes two: one asks, the other says yes
+function matey(id) { const q = S.players.get(id); if (!q) return; if (S.asked.has(id)) { mates.add(S.asked.get(id), q.name); q.mid = S.asked.get(id); S.asked.delete(id); net.send({ t: 'mate', to: id, yes: 1, no: mates.me.id }); say(`You and ${nameOf(id)} are mates now`); sfx.join(); } else { S.sent.add(id); net.send({ t: 'mate', to: id, no: mates.me.id }); } menu.dirty = true; }
+addEventListener('keydown', e => { if (S.pc && menu.open && ['join', 'add'].includes(menuRoute)) { if (/^[0-9]$/.test(e.key)) key(e.key); if (e.key === 'Backspace') key('<'); } });
 const pct = () => S.level ? Math.min(100, Math.floor(S.level.progress() * 100)) : 0, clock = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 // where the clipboard lives: the free hand, or held up to the camera on a computer
 const HOLD = V(-.1, -.15, -.045), boardM = new THREE.Matrix4(), BQ = new THREE.Quaternion();
@@ -264,7 +279,7 @@ function pause() { if (S.mode !== 'play') return; S.mode = 'pause'; joinMsg = ''
 function resume() { S.mode = 'play'; menu.show(false); dot.visible = pen.visible = false; showTool(true); inp.use = true; S.block = true; if (tut.on) tut.panel.mesh.visible = true; if (S.pc) { lock(); $('cross').hidden = false; } }
 // ticks appear one after another when you look at the sheet, each with a scratch of the pen
 function paperwork(dt) {
-  menu.update(dt); if (!menu.open) return;
+  mates.watching = menu.open && ['coop', 'mate'].includes(menuRoute); menu.update(dt); if (!menu.open) return;
   if (menuRoute === 'pause' && menu.inking) { inkT += dt; if (inkT > 0) { for (const [n, k] of inkOn) if (k < 1) { if (!k) { sfx.scratch(); buzz(offCtrl(), .3, 30); } const v = Math.min(1, k + dt * 7); inkOn.set(n, v); if (v >= 1) inkT = -.06; menu.dirty = true; break; } } }
   if (menuRoute === 'results' && S.stampIn > 0) { S.stampIn -= dt; if (S.stampIn <= 0) stampT = 0; } else if (menuRoute === 'results' && stampT >= 0 && stampT < .11) { stampT += dt; menu.dirty = true; if (stampT >= .11) { sfx.stamp(); menu.jolt = 1; buzz(offCtrl(), 1, 120); buzz(toolCtrl(), 1, 90); } }
   if (menuRoute === 'pause') { S.sheetT = (S.sheetT || 0) + dt; if (S.sheetT > 1) { S.sheetT = 0; menu.dirty = true; } }
@@ -274,7 +289,7 @@ function paperwork(dt) {
 async function load(id, seed, planes) {
   S.busy = true; S.mode = 'loading'; S.load = 0; if (id !== 'room') joinMsg = ''; openMenu('loading'); clearLevel(); S.mapId = id; S.seed = seed; S.time = 0; S.score = 0; S.combo = 0; S.results = null; batch = []; stats = freshStats();
   const token = (S.token = {}), L = await makeLevel(id, seed, planes, k => { if (k - S.load > 0.12) { S.load = k; menu.render(); } }); if (S.token !== token) { L.dispose(); return false; }
-  inkOn.clear(); S.note = ''; S.only = null; S.level = L; scene.add(L.group); scene.fog = env.uFogD.value ? new THREE.FogExp2(env.uFogC.value.getHex(), env.uFogD.value * 1.6) : null; body.reset(L); setMe(); for (const p of S.players.values()) p.ape.dirty(seed); wet.clear(); hemi.color.copy(env.uSky.value); hemi.groundColor.copy(env.uGround.value); hemi.intensity = 1.7; sun.color.copy(env.uSunC.value); sun.intensity = 1.8; sun.position.copy(env.uSun.value).multiplyScalar(5); if (env.uLampC.value.r > 0.1) sun.color.lerp(env.uLampC.value, 0.35);
+  inkOn.clear(); S.note = ''; S.only = null; S.level = L; scene.add(L.group); scene.fog = env.uFogD.value ? new THREE.FogExp2(env.uFogC.value.getHex(), env.uFogD.value * 1.6) : null; body.reset(L); space(id); setMe(); for (const p of S.players.values()) p.ape.dirty(seed); wet.clear(); hemi.color.copy(env.uSky.value); hemi.groundColor.copy(env.uGround.value); hemi.intensity = 1.7; sun.color.copy(env.uSunC.value); sun.intensity = 1.8; sun.position.copy(env.uSun.value).multiplyScalar(5); if (env.uLampC.value.r > 0.1) sun.color.lerp(env.uLampC.value, 0.35);
   S.busy = false; return true;
 }
 function clearLevel() { S.cast = null; scene.fog = null; S.level?.dispose(); S.level = null; S.token = null; for (const o of occ.values()) o.removeFromParent(); occ.clear(); }
@@ -291,7 +306,7 @@ async function restart() { const seed = newSeed(); if (net.role === 'host') net.
 function home() { net.close(); dropPlayers(); tut.on = false; clearLevel(); S.scan = null; S.mode = 'home'; joinMsg = ''; rig.position.set(0, 0, 0); rig.rotation.y = 0; if (S.pc) { backdrop().then(() => { S.mode = 'home'; openMenu('home'); }); } else openMenu('home'); }
 function finishLevel() {
   const key = 'best.' + S.mapId, old = store.get(key, 0), solo = !net.active, record = solo && (!old || S.time < old); if (record) store.set(key, S.time);
-  S.results = { time: S.time, best: record || !old ? S.time : old, record: record && !!old, litter: S.level.debris.length, shares: [{ n: 'You', v: S.score, c: PINK[net.id] }, ...[...S.players.values()].map(p => ({ n: 'P' + (p.id + 1), v: p.score || 0, c: PINK[p.id] }))] };
+  S.results = { time: S.time, best: record || !old ? S.time : old, record: record && !!old, litter: S.level.debris.length, shares: [{ n: 'You', v: S.score, c: PINK[net.id] }, ...[...S.players.values()].map(p => ({ n: nameOf(p.id), v: p.score || 0, c: PINK[p.id] }))] };
   if (tut.on) tut.stop(); sfx.finish(); buzz(toolCtrl(), 1, 400); for (let i = 0; i < 140; i++) parts.emit(tmp.copy(head).add(tmp2.set((Math.random() - 0.5) * 3, 1 + Math.random(), (Math.random() - 0.5) * 3)), vel.set(0, 0, 0), 0.7, PCOL[i % 4], 0.028, 3.2, -1.1, 1);
   S.mode = 'over'; showTool(false); jet.hide(); voice(null, 0); S.overT = 0;
 }
@@ -325,21 +340,25 @@ function roomFrame(frame, ref, dt) {
 async function startRoom(specs) { S.planes = specs; if (await load('room', newSeed(), specs)) begin(); }
 
 // ---------- co-op ----------
-const pending = []; let syncing = null; const bytes = b => b instanceof ArrayBuffer ? new Uint8Array(b) : new Uint8Array(b.buffer, b.byteOffset, b.byteLength);
+const pending = []; let syncing = null; const mates = new Mates({ get active() { return net.active; }, get role() { return net.role; }, get code() { return net.code; }, accept: c => net.accept(c) }, () => { if (menu.open) menu.dirty = true; }); const bytes = b => b instanceof ArrayBuffer ? new Uint8Array(b) : new Uint8Array(b.buffer, b.byteOffset, b.byteLength);
 const net = new Net({
   joining(id, send, ready) {
-    addPlayer(id); send({ t: 'init', you: id, map: S.mapId, seed: S.seed, time: S.time }); ready();
+    addPlayer(id); send({ t: 'init', you: id, code: net.code, map: S.mapId, seed: S.seed, time: S.time }); ready();
     // snapshot now, compress in the background. Anything painted meanwhile is queued on their side.
     const L = S.level; if (!L) return; const packs = L.surfaces.map(s => s.done || !s.total ? null : s.pack()), done = L.surfaces.flatMap((s, i) => s.done ? [i] : []), gone = L.debris.filter(d => d.state).map(d => d.id);
     const all = new Uint8Array(packs.reduce((a, p) => a + (p?.length || 0), 0)); let o = 0; for (const p of packs) if (p) { all.set(p, o); o += p.length; } const furs = [[0, me], ...[...S.players.values()].filter(p => p.id !== id).map(p => [p.id, p.ape])].filter(f => f[1]?.wash).map(([i, x]) => [i, x.wash.pack()]);
-    Promise.all([deflate(all), ...furs.map(f => deflate(f[1]))]).then(([z, ...w]) => send({ t: 'state', z, done, gone, furs: w.map((x, i) => [furs[i][0], x]) })); say(`P${id + 1} turned up. Filthy`); sfx.join();
+    Promise.all([deflate(all), ...furs.map(f => deflate(f[1]))]).then(([z, ...w]) => send({ t: 'state', z, done, gone, furs: w.map((x, i) => [furs[i][0], x]) })); sfx.join();
   },
   left(id) { dropPlayer(id); }, msg: onMsg,
   hostLeft() { dropPlayers(); if (S.level && !S.busy) { say('The boss left. It’s yours now'); sfx.leave(); } else home(); },
 });
 function onMsg(m) {
-  if (m.t === 'p') { const p = addPlayer(m.id); p.goal = m; p.score = m.s; return; } if (m.t === 'left') return dropPlayer(m.id);
+  if (m.t === 'p') { const p = addPlayer(m.id); if (m.n && m.n !== p.raw) named(p, m.n); p.goal = m; p.score = m.s; return; } if (m.t === 'left') return dropPlayer(m.id);
   if (m.t === 'state') { syncing?.(m); return; } if (m.t === 'load') { guestLoad(m); return; }
+  if (m.t === 'mate') { // asked, or said yes
+    const q = S.players.get(m.id); if (!q || !isId(m.no)) return; if (m.yes) { if (!S.sent.has(m.id)) return; } else if (!S.sent.has(m.id)) { if (mates.has(m.no)) { q.mid = m.no; net.send({ t: 'mate', to: m.id, yes: 1, no: mates.me.id }); } else { S.asked.set(m.id, m.no); say(`${nameOf(m.id)} wants to be mates`); } return; } else net.send({ t: 'mate', to: m.id, yes: 1, no: mates.me.id });
+    q.mid = m.no; mates.add(m.no, q.name); S.asked.delete(m.id); say(`You and ${nameOf(m.id)} are mates now`); sfx.join(); return;
+  }
   if (syncing || S.busy || !S.level) { pending.push(m); return; } apply(m);
 }
 function apply(m) {
@@ -347,26 +366,29 @@ function apply(m) {
 }
 async function guestLoad(m) { pending.length = 0; if (await load(m.map, m.seed)) { begin(); pending.splice(0).forEach(apply); } }
 async function hostGame(id) { joinMsg = 'Getting you a number'; menu.render(); try { await net.host(); joinMsg = ''; if (await load(id, newSeed())) { begin(); pause(); } } catch (e) { net.close(); joinMsg = 'Didn’t work. ' + e.message; S.mode = 'home'; openMenu('host'); } }
-async function joinGame(c) {
-  joinMsg = 'Looking for job ' + c + '…'; menu.render(); pending.length = 0; const state = new Promise(r => { syncing = r; });
-  try { const m = await net.join(c); if (!(await load(m.map, m.seed))) return; const st = await state, all = await inflate(bytes(st.z)); let o = 0; st.done.forEach(i => { const s = S.level.surfaces[i]; s.done = true; s.left = 0; s.data.fill(0); s.dirty = true; }); for (const s of S.level.surfaces) if (!s.done && s.total) { const n = s.data.length / 2; s.unpack(all.subarray(o, o + n)); o += n; }
-    st.gone.forEach(i => { const d = S.level.debris[i]; d.state = 2; d.mesh.visible = false; }); S.level.clumps.snap(); for (const [i, x] of st.furs || []) if (i !== net.id) addPlayer(i).ape.wash?.unpack(await inflate(bytes(x))); S.time = m.time; syncing = null; begin(); say('Everyone here needs a wash'); pending.splice(0).forEach(apply); sfx.join(); } catch (e) { syncing = null; net.close(); code = ''; joinMsg = e.message || 'Could not join'; sfx.bad(); S.mode = 'home'; S.busy = false; openMenu('join'); }
+async function joinGame(c, mate) {
+  joinMsg = mate ? `Looking for ${mate.name || 'them'}…` : 'Looking for job ' + c + '…'; menu.render(); pending.length = 0; const state = new Promise(r => { syncing = r; });
+  try { S.via = mate || null; const m = await net.join(c, mate && peerOf(mate.id)); if (!(await load(m.map, m.seed))) return; const st = await state, all = await inflate(bytes(st.z)); let o = 0; st.done.forEach(i => { const s = S.level.surfaces[i]; s.done = true; s.left = 0; s.data.fill(0); s.dirty = true; }); for (const s of S.level.surfaces) if (!s.done && s.total) { const n = s.data.length / 2; s.unpack(all.subarray(o, o + n)); o += n; }
+    st.gone.forEach(i => { const d = S.level.debris[i]; d.state = 2; d.mesh.visible = false; }); S.level.clumps.snap(); for (const [i, x] of st.furs || []) if (i !== net.id) addPlayer(i).ape.wash?.unpack(await inflate(bytes(x))); S.time = m.time; syncing = null; begin(); say('Everyone here needs a wash'); pending.splice(0).forEach(apply); sfx.join(); } catch (e) { syncing = null; net.close(); code = ''; joinMsg = e.message || 'Could not join'; sfx.bad(); S.mode = 'home'; S.busy = false; openMenu(mate ? 'coop' : 'join'); }
+}
+function named(p, n) { // names arrive with the first pose
+  p.raw = n; const first = !p.name; p.name = cleanName(n) || 'Player ' + (p.id + 1); p.tag.removeFromParent(); p.tag.material.map.dispose(); p.tag.material.dispose(); p.tag = nametag(p.name); p.tag.visible = false; p.g.add(p.tag); const v = S.via; if (v && (v.name ? v.name === p.name : p.id === 0 && !net.sentOn)) { p.mid = v.id; S.via = null; } if (p.mid && mates.has(p.mid)) mates.add(p.mid, p.name); if (first && net.role === 'host' && S.level) say(`${p.name} turned up. Filthy`); if (menu.open) menu.dirty = true;
 }
 function addPlayer(id) {
-  let p = S.players.get(id); if (p) return p; const g = new THREE.Group(), ape = new Ape(id), th = new THREE.Group(); g.add(ape.root, th); const tag = tape('Player ' + (id + 1), { h: 0.05, ink: PINK[id] }); g.add(tag);
+  let p = S.players.get(id); if (p) return p; const g = new THREE.Group(), ape = new Ape(id), th = new THREE.Group(); g.add(ape.root, th); const tag = nametag('Player ' + (id + 1)); g.add(tag);
   const ms = TOOLS.map(t => { const m = toolModel(t.id); m.visible = false; th.add(m); return m; }), jt = new Jet(scene); scene.add(g); p = { id, g, ape, tag, th, ms, jt, hp: V(), hq: new THREE.Quaternion(), op: V(), oq: new THREE.Quaternion(), tip: V(), goal: null, score: 0 }; g.visible = false; if (S.level) ape.dirty(S.seed); S.players.set(id, p); return p;
 }
-function dropPlayer(id) { const p = S.players.get(id); if (!p) return; p.g.removeFromParent(); p.jt.mesh.removeFromParent(); S.players.delete(id); if (S.level) { say(`P${id + 1} went home`); sfx.leave(); } }
+function dropPlayer(id) { const p = S.players.get(id); if (!p) return; p.g.removeFromParent(); p.jt.mesh.removeFromParent(); S.players.delete(id); S.asked.delete(id); S.sent.delete(id); if (S.level) { say(`${p.name || 'P' + (id + 1)} went home`); sfx.leave(); } }
 function dropPlayers() { for (const id of [...S.players.keys()]) { const p = S.players.get(id); p.g.removeFromParent(); p.jt.mesh.removeFromParent(); S.players.delete(id); } }
 const offPose = () => { const i = S.hand === 'left' ? 1 : 0; return S.pc || !byHand(i ? 'right' : 'left') ? null : [...r3(HV[i]), ...r3(HQ[i])]; };
 const r3 = v => v.toArray().map(n => Math.round(n * 1000) / 1000); let poseT = 0;
 function netFrame(dt) {
   if (net.active && S.level) {
     sendT += dt; if (batch.length && sendT > 0.08) { sendT = 0; net.send({ t: 's', d: new Uint8Array(new Int16Array(batch).buffer) }); batch = []; } if (wet.size && sendT + dt > .06) { for (const [p, d] of wet) net.send({ t: 'w', p, d: new Uint8Array(new Int16Array(d).buffer) }); wet.clear(); } poseT += dt;
-    if (poseT > 0.066) { poseT = 0; toolRoot.getWorldPosition(tmp); toolRoot.getWorldQuaternion(q); net.send({ t: 'p', h: r3(head), hq: r3(hq), k: r3(tmp), kq: r3(q), tool: S.tool, f: +(S.mode === 'play'), l: +(S.hand === 'left' && !S.pc), o: offPose(), u: useInfo && S.mode === 'play' ? [...r3(useInfo.a), ...r3(useInfo.b)] : null, s: Math.round(S.score) }); }
+    if (poseT > 0.066) { poseT = 0; toolRoot.getWorldPosition(tmp); toolRoot.getWorldQuaternion(q); net.send({ t: 'p', n: mates.me.name, h: r3(head), hq: r3(hq), k: r3(tmp), kq: r3(q), tool: S.tool, f: +(S.mode === 'play'), l: +(S.hand === 'left' && !S.pc), o: offPose(), u: useInfo && S.mode === 'play' ? [...r3(useInfo.a), ...r3(useInfo.b)] : null, s: Math.round(S.score) }); }
   }
   const k = 1 - Math.exp(-dt * 14); for (const p of S.players.values()) {
-    const m = p.goal; if (!m) continue; const f = p.g.visible ? k : 1; p.g.visible = !!S.level; p.hp.lerp(tmp.fromArray(m.h), f); p.hq.slerp(q.fromArray(m.hq), f); if (m.o) { p.op.lerp(tmp.fromArray(m.o), f); p.oq.slerp(q.fromArray(m.o, 3), f); } p.th.position.lerp(tmp.fromArray(m.k), f); p.th.quaternion.slerp(q.fromArray(m.kq), f); p.ms.forEach((x, i) => { x.visible = !!m.f && i === m.tool; }); { p.th.updateMatrixWorld(true); const hold = { p: V(), q: new THREE.Quaternion(), fist: !!m.f }; if (m.f) gripOn(m.tool, !!m.l, p.th.matrixWorld, p.th.quaternion, hold.p, hold.q); else { hold.p.copy(p.th.position); hold.q.copy(p.th.quaternion); } const off = m.o ? { p: p.op, q: p.oq } : null; p.ape.pose(p.hp, p.hq, m.l ? [hold, off] : [off, hold], dt, !!m.u); p.ape.wash?.update(dt, p.hq, drip); p.tag.position.copy(p.hp); p.tag.position.y += 0.3; p.tag.visible = menu.open; }
+    const m = p.goal; if (!m) continue; const f = p.g.visible ? k : 1; p.g.visible = !!S.level; p.hp.lerp(tmp.fromArray(m.h), f); p.hq.slerp(q.fromArray(m.hq), f); if (m.o) { p.op.lerp(tmp.fromArray(m.o), f); p.oq.slerp(q.fromArray(m.o, 3), f); } p.th.position.lerp(tmp.fromArray(m.k), f); p.th.quaternion.slerp(q.fromArray(m.kq), f); p.ms.forEach((x, i) => { x.visible = !!m.f && i === m.tool; }); { p.th.updateMatrixWorld(true); const hold = { p: V(), q: new THREE.Quaternion(), fist: !!m.f }; if (m.f) gripOn(m.tool, !!m.l, p.th.matrixWorld, p.th.quaternion, hold.p, hold.q); else { hold.p.copy(p.th.position); hold.q.copy(p.th.quaternion); } const off = m.o ? { p: p.op, q: p.oq } : null; p.ape.pose(p.hp, p.hq, m.l ? [hold, off] : [off, hold], dt, !!m.u); p.ape.wash?.update(dt, p.hq, drip); p.tag.position.copy(p.hp); p.tag.position.y += 0.36; p.tag.visible = menu.open; }
     const T = TOOLS[m.tool]; p.g.updateMatrixWorld(true); p.tip.set(...T.tip).applyMatrix4(p.th.matrixWorld); if (m.u) { const a = tmp.fromArray(m.u), b = tmp2.fromArray(m.u, 3); if (T.kind === 'jet') drawJet(p.jt, T, p.tip, a.clone(), b.clone()); else p.jt.hide(); if (Math.random() < dt * 40) parts.emit(a.clone().lerp(b, Math.random()), vel.set(0, 0.3, 0), 0.5, '#eef8ff', 0.018, 0.4, -4, 0.8); if (T.kind === 'pad') { const mid = a.clone().add(b).multiplyScalar(0.5); p.th.worldToLocal(mid); setHead(p.ms[m.tool], mid, iq.identity()); } } else { p.jt.hide(); if (T.kind === 'pad') restHead(p.ms[m.tool]); }
   }
 }
@@ -445,4 +467,4 @@ $('vr').onclick = () => enterXR().catch(() => {}); $('pc').onclick = async () =>
   const has = m => navigator.xr?.isSessionSupported(m).catch(() => false) ?? false; S.xrAR = !!(await has('immersive-ar')); const vr = S.xrAR || (await has('immersive-vr')); $('vr').disabled = !vr; $('vrt').textContent = vr ? 'Put the headset on' : 'Needs a Quest'; $('vrs').textContent = vr ? 'Your own room, or one of our sites' : 'Open this page in the headset’s browser'; if (matchMedia('(pointer: coarse)').matches && !vr) $('pc').hidden = true;
   if (APP && vr) { try { await enterXR(); return; } catch {} } backdrop();
 })();
-if (params.has('test')) window.spotless = { spotlessApe, S, net, step, aim, mouse, keys, rig, camera, scene, renderer, menu, tut, wheel, equip, startMap, hostGame, joinGame, complete, pct, castLevel, scanRoom, go, menuRoute: () => menuRoute, head, enterXR, body, stats: () => stats, me: () => me };
+if (params.has('test')) window.spotless = { spotlessApe, S, net, step, aim, mouse, keys, rig, camera, scene, renderer, menu, tut, wheel, equip, startMap, hostGame, joinGame, complete, pct, castLevel, scanRoom, go, menuRoute: () => menuRoute, mates, head, enterXR, body, stats: () => stats, me: () => me };

@@ -1,1 +1,186 @@
-{}
+{
+ "jet": {
+  "loop": [
+   0.25,
+   4.6
+  ],
+  "files": [
+   "jet.mp3"
+  ]
+ },
+ "spatter": {
+  "loop": [
+   0.25,
+   4.6
+  ],
+  "files": [
+   "spatter.mp3"
+  ]
+ },
+ "vac": {
+  "loop": [
+   0.25,
+   4.6
+  ],
+  "files": [
+   "vac.mp3"
+  ]
+ },
+ "vaccarpet": {
+  "loop": [
+   0.25,
+   4.6
+  ],
+  "files": [
+   "vaccarpet.mp3"
+  ]
+ },
+ "scrub": {
+  "loop": [
+   0.25,
+   3.5
+  ],
+  "files": [
+   "scrub.mp3"
+  ]
+ },
+ "fizz": {
+  "loop": [
+   0.25,
+   1.0999773242630386
+  ],
+  "files": [
+   "fizz.mp3"
+  ]
+ },
+ "squeal": {
+  "loop": [
+   0.15,
+   0.5122902494331065
+  ],
+  "files": [
+   "squeal.mp3"
+  ]
+ },
+ "squelch": {
+  "files": [
+   "squelch1.mp3",
+   "squelch2.mp3",
+   "squelch3.mp3",
+   "squelch4.mp3",
+   "squelch5.mp3",
+   "squelch6.mp3"
+  ]
+ },
+ "psst": {
+  "files": [
+   "psst1.mp3",
+   "psst2.mp3"
+  ]
+ },
+ "splat": {
+  "files": [
+   "splat1.mp3",
+   "splat2.mp3",
+   "splat3.mp3",
+   "splat4.mp3",
+   "splat5.mp3",
+   "splat6.mp3"
+  ]
+ },
+ "mud": {
+  "files": [
+   "mud1.mp3",
+   "mud2.mp3",
+   "mud3.mp3",
+   "mud4.mp3",
+   "mud5.mp3"
+  ]
+ },
+ "bloop": {
+  "files": [
+   "bloop1.mp3",
+   "bloop2.mp3",
+   "bloop3.mp3",
+   "bloop4.mp3",
+   "bloop5.mp3"
+  ]
+ },
+ "slap": {
+  "files": [
+   "slap1.mp3",
+   "slap2.mp3",
+   "slap3.mp3",
+   "slap4.mp3"
+  ]
+ },
+ "stamp": {
+  "files": [
+   "stamp1.mp3"
+  ]
+ },
+ "clack": {
+  "files": [
+   "clack1.mp3",
+   "clack2.mp3",
+   "clack3.mp3"
+  ]
+ },
+ "paper": {
+  "files": [
+   "paper1.mp3",
+   "paper2.mp3",
+   "paper3.mp3"
+  ]
+ },
+ "scratch": {
+  "files": [
+   "scratch1.mp3",
+   "scratch2.mp3",
+   "scratch3.mp3"
+  ]
+ },
+ "bell": {
+  "files": [
+   "bell.mp3"
+  ],
+  "hz": 767.0
+ },
+ "ape": {
+  "files": [
+   "ape1.mp3",
+   "ape2.mp3",
+   "ape3.mp3",
+   "ape4.mp3"
+  ]
+ },
+ "drip": {
+  "files": [
+   "drip1.mp3",
+   "drip2.mp3",
+   "drip3.mp3",
+   "drip4.mp3",
+   "drip5.mp3",
+   "drip6.mp3",
+   "drip7.mp3"
+  ]
+ },
+ "rainout": {
+  "loop": [
+   0.25,
+   4.6
+  ],
+  "files": [
+   "rainout.mp3"
+  ]
+ },
+ "night": {
+  "loop": [
+   0.25,
+   4.4
+  ],
+  "files": [
+   "night.mp3"
+  ]
+ }
+}

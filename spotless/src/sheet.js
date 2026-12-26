@@ -28,7 +28,7 @@ function paper(w, h) {
   const key = w + 'x' + h; if (papers.has(key)) return papers.get(key); const c = mk(w, h), g = c.getContext('2d'), r = rng(w * 3 + h); g.fillStyle = C.paper; g.fillRect(0, 0, w, h);
   for (let i = 0; i < w * h / 420; i++) { g.strokeStyle = r() < .5 ? 'rgba(120,90,0,.07)' : 'rgba(255,255,230,.12)'; g.lineWidth = 1 + r(); const x = r() * w, y = r() * h, a = r() * 6.3, l = 3 + r() * 9; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); }
   if (h > 1000) { // a thumb that has been cleaning drains
-    g.save(); g.translate(484, h - 66); g.rotate(1.1); g.strokeStyle = 'rgba(66,44,18,.3)'; g.lineWidth = 3.2; for (let i = 1; i < 10; i++) { g.setLineDash([18 + r() * 40, 2 + r() * 9]); g.beginPath(); g.ellipse(r() * 3, i * 1.6, i * 5, i * 7.4, 0, 0, 6.3); g.stroke(); } g.setLineDash([]); g.restore();
+    g.save(); g.translate(10, h - 300); g.rotate(-.5); g.strokeStyle = 'rgba(66,44,18,.3)'; g.lineWidth = 3.2; for (let i = 1; i < 10; i++) { g.setLineDash([18 + r() * 40, 2 + r() * 9]); g.beginPath(); g.ellipse(r() * 3, i * 1.6, i * 5, i * 7.4, 0, 0, 6.3); g.stroke(); } g.setLineDash([]); g.restore();
     const s = g.createLinearGradient(0, 0, 0, 96); s.addColorStop(0, 'rgba(60,40,0,.4)'); s.addColorStop(1, 'rgba(60,40,0,0)'); g.fillStyle = s; g.fillRect(0, 0, w, 96); }
   papers.set(key, c); return c;
 }
@@ -99,6 +99,11 @@ let stampCv = null;
 export function stamp() {
   if (stampCv) return stampCv; const c = stampCv = mk(820, 330), g = c.getContext('2d'), r = rng(12); g.strokeStyle = g.fillStyle = C.red; g.lineWidth = 14; g.strokeRect(14, 14, 792, 302); g.lineWidth = 5; g.strokeRect(34, 34, 752, 262); g.font = print(126, 900); g.textAlign = 'center'; g.letterSpacing = '-3px'; g.fillText('SPOTLESS', 410, 186); g.letterSpacing = '3px'; g.font = print(42, 800); g.fillText('INSPECTED ' + new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).toUpperCase(), 412, 262);
   g.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 2600; i++) { g.globalAlpha = r() * .8; g.beginPath(); g.arc(r() * 820, r() * 330, r() * r() * 5.5, 0, 7); g.fill(); } return c;
+}
+// a player's name: the game's own lettering, white with a heavy outline, nothing behind it
+export function nametag(text, h = .155) {
+  const cv = mk(8, 8), g = cv.getContext('2d'), F = print(150, 900); text = text.toUpperCase(); g.font = F; g.letterSpacing = '-4px'; const w = Math.ceil(g.measureText(text).width) + 60, H = 190; cv.width = w; cv.height = H; g.font = F; g.letterSpacing = '-4px'; g.textAlign = 'center'; g.lineJoin = 'round'; g.strokeStyle = C.ink; g.lineWidth = 34; g.strokeText(text, w / 2, 148); g.fillStyle = '#fff'; g.fillText(text, w / 2, 148);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: texOf(cv), transparent: true, toneMapped: false })); s.scale.set(h * w / H, h, 1); s.renderOrder = 15; return s;
 }
 // masking tape with a name on it
 export function tape(text, o = {}) {

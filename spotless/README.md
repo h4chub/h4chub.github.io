@@ -37,10 +37,11 @@ Swap tool hand on the sheet and A and X swap too.
 - `art/` Blender scripts that build every model and bake the lighting (`sh art/build.sh`)
 - `src/wash.js` mud, foam and water on the monkeys.
 - `src/sheet.js` the clipboard: paper, pen strokes, page turns. `src/ui.js` the tool ring.
+- `src/mates.js` the mates list: who is on a job, one-tap join.
 - `src/net.js` co-op. Uses the free PeerJS server to match players; `?peer=host:port` points at your own.
 - `src/main.js` input, menus, game loop
 
 three.js and PeerJS are MIT licensed. Archivo and Nanum Pen Script are under the SIL Open Font License.
 
 ## Sounds
-All sound is synthesised for now. `art/sounds.json` lists the Soundza recordings picked to replace it (the washer and sponge ones are AI-generated). Put the files in a folder and run `python art/sfx.py <folder> assets/sfx`; the game picks them up by itself.
+Every sound is cut from public domain (CC0) field recordings on Freesound, listed in `assets/sfx/CREDITS.txt`. `art/sfx.py` does the cutting.

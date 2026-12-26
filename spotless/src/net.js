@@ -3,7 +3,9 @@
 const PREFIX = 'spotless-game-v1-';
 const Q = new URLSearchParams(location.search);
 // ?peer=host:port points at your own PeerServer instead of the free public one
-const opts = () => { const p = Q.get('peer'); if (!p) return {}; const [host, port] = p.split(':'); return { host, port: +port || 443, path: '/', secure: !/^(localhost|127\.)/.test(host) }; };
+// PeerJS's own relay servers are gone, so only name ones that answer
+const config = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }] };
+export const peerOpts = () => { const p = Q.get('peer'); if (!p) return { config }; const [host, port] = p.split(':'); return { config, host, port: +port || 443, path: '/', secure: !/^(localhost|127\.)/.test(host) }; };
 const zip = async (b, S) => new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new S('deflate-raw'))).arrayBuffer());
 export const deflate = b => zip(b, CompressionStream), inflate = b => zip(b, DecompressionStream);
 
@@ -29,7 +31,7 @@ export class Net {
     this.close();
     return new Promise((ok, no) => {
       if (!window.Peer) return no(new Error('Multiplayer library did not load'));
-      const p = this.peer = id ? new window.Peer(id, opts()) : new window.Peer(opts()), t = setTimeout(() => no(new Error('The matchmaking server is not answering')), 12000);
+      const p = this.peer = id ? new window.Peer(id, peerOpts()) : new window.Peer(peerOpts()), t = setTimeout(() => no(new Error('The matchmaking server is not answering')), 12000);
       p.on('open', () => { clearTimeout(t); ok(p); }); p.on('error', e => { clearTimeout(t); no(e); this.onError?.(e); });
       // Losing the matchmaking server mid-game is fine, players stay connected. Reconnect so new people can join.
       p.on('disconnected', () => setTimeout(() => { if (this.peer === p && !p.destroyed && this.role === 'host') p.reconnect(); }, 3000));
@@ -44,22 +46,24 @@ export class Net {
       this.on.joining(id, m => c.send(m), () => { p.ready = true; });
     });
   }
-  fromGuest(p, m) { if (!m || typeof m !== 'object') return; if (m.t === 'ping') return; m.id = p.id; this.on.msg(m); for (const o of this.peers.values()) if (o !== p && o.ready) o.c.send(m); }
-  async join(code) {
+  fromGuest(p, m) { if (!m || typeof m !== 'object') return; if (m.t === 'ping') return; m.id = p.id; if (m.to == null || m.to === 0) this.on.msg(m); for (const o of this.peers.values()) if (o !== p && o.ready && (m.to == null || m.to === o.id)) o.c.send(m); }
+  // code is a job number; at is the full address of a mate instead
+  async join(code, at) {
+    if (at) this.sentOn = false;
     await this.open(null);
     return new Promise((ok, no) => {
       const fail = e => { clearTimeout(t); if (this.role) return; this.close(); no(e); }, t = setTimeout(() => fail(new Error('Nobody’s answering on that job')), 15000);
-      this.onError = e => fail(e.type === 'peer-unavailable' ? new Error('No job with that number') : e);
-      const c = this.peer.connect(PREFIX + code, { reliable: true }); this.hostConn = c;
+      this.onError = e => fail(e.type === 'peer-unavailable' ? new Error(at ? 'They just finished' : 'No job with that number') : e);
+      const c = this.peer.connect(at || PREFIX + code, { reliable: true }); this.hostConn = c;
       c.on('data', m => {
         this.heard = Date.now(); if (m?.t === 'ping') return;
-        if (m?.t === 'full') return fail(new Error('That job’s full'));
-        if (m?.t === 'init') { clearTimeout(t); this.role = 'guest'; this.code = code; this.id = m.you; ok(m); return; }
+        if (m?.t === 'go') { clearTimeout(t); this.onError = null; this.sentOn = true; ok(this.join(m.code)); return; } if (m?.t === 'full') return fail(new Error('That job’s full'));
+        if (m?.t === 'init') { clearTimeout(t); this.role = 'guest'; this.code = m.code || code; this.id = m.you; ok(m); return; }
         if (this.role) this.on.msg(m);
       });
-      c.on('close', () => { if (this.role === 'guest') { this.close(); this.on.hostLeft(); } else fail(new Error('Connection closed')); });
+      c.on('close', () => { if (this.role === 'guest') { this.close(); this.on.hostLeft(); } else if (this.hostConn === c) fail(new Error('Connection closed')); });
     });
   }
-  send(m) { if (this.role === 'host') { m.id ??= 0; for (const p of this.peers.values()) if (p.ready) p.c.send(m); } else if (this.role === 'guest') this.hostConn.send(m); }
+  send(m) { if (this.role === 'host') { m.id ??= 0; for (const p of this.peers.values()) if (p.ready && (m.to == null || m.to === p.id)) p.c.send(m); } else if (this.role === 'guest') this.hostConn.send(m); }
   close() { const p = this.peer; this.role = null; this.peer = null; this.peers.clear(); this.hostConn = null; this.onError = null; this.code = ''; this.id = 0; p?.destroy(); }
 }

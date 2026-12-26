@@ -1,10 +1,13 @@
-# Builds the signed Quest APK. Run it by hand from the Actions tab; it lands under Releases.
-# Needs two repo secrets: SPOTLESS_KEYSTORE (base64 of the keystore) and SPOTLESS_KEYSTORE_PASSWORD.
+# Builds the Quest APK. Run it from the Actions tab; it lands under Releases.
+# With no secrets it signs with a throwaway test key, which is fine for sideloading. For the Meta store, add two repo secrets first:
+# SPOTLESS_KEYSTORE (base64 of the keystore) and SPOTLESS_KEYSTORE_PASSWORD.
 name: Spotless APK
 on:
   workflow_dispatch:
 permissions:
   contents: write
+  pages: write
+concurrency: spotless-apk
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -25,14 +28,33 @@ jobs:
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
           mkdir -p ~/.bubblewrap
           echo "{\"jdkPath\":\"$JAVA_HOME\",\"androidSdkPath\":\"$ANDROID_HOME\"}" > ~/.bubblewrap/config.json
-      - name: Build
+      # The same test key every time, so a new build installs over the last one
+      - uses: actions/cache@v4
+        with: { path: spotless-android/test.keystore, key: spotless-test-key-v1 }
+      - name: Signing key
         env:
           KEYSTORE: ${{ secrets.SPOTLESS_KEYSTORE }}
-          BUBBLEWRAP_KEYSTORE_PASSWORD: ${{ secrets.SPOTLESS_KEYSTORE_PASSWORD }}
-          BUBBLEWRAP_KEY_PASSWORD: ${{ secrets.SPOTLESS_KEYSTORE_PASSWORD }}
+          PASS: ${{ secrets.SPOTLESS_KEYSTORE_PASSWORD }}
         run: |
-          [ -n "$KEYSTORE" ] || { echo "::error::Add the SPOTLESS_KEYSTORE secret first"; exit 1; }
-          echo "$KEYSTORE" | base64 -d > android.keystore
+          if [ -n "$KEYSTORE" ]; then echo "$KEYSTORE" | base64 -d > android.keystore
+          else
+            PASS=spotless-test
+            [ -f test.keystore ] || keytool -genkeypair -keystore test.keystore -storetype PKCS12 -storepass "$PASS" -alias spotless -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Spotless test"
+            cp test.keystore android.keystore
+          fi
+          echo "BUBBLEWRAP_KEYSTORE_PASSWORD=$PASS" >> "$GITHUB_ENV"
+          echo "BUBBLEWRAP_KEY_PASSWORD=$PASS" >> "$GITHUB_ENV"
+          python3 link.py "$(keytool -list -v -keystore android.keystore -storepass "$PASS" | sed -n 's/.*SHA256: //p' | head -1)"
+      # The site has to vouch for the key, or the app opens with a browser bar
+      - name: Let this key open the site full screen
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          git diff --quiet ../.well-known && exit 0
+          git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Spotless: trust the APK test key" ../.well-known/assetlinks.json && git pull --rebase --autostash && git push
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" || true
+      - name: Build
+        run: |
           bubblewrap update --skipVersionUpgrade
           bubblewrap build
           mv app-release-signed.apk Spotless.apk
@@ -40,5 +62,5 @@ jobs:
       - name: Publish
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          gh release view spotless > /dev/null 2>&1 || gh release create spotless --title "Spotless for Quest" --notes "Sideload with: adb install -r Spotless.apk"
+          gh release view spotless > /dev/null 2>&1 || gh release create spotless --title "Spotless for Quest" --notes "On your Quest, open this page in the headset browser, tap Spotless.apk below, then tap the finished download to install. Unknown Sources has to be allowed. It shows up in your Library under Unknown Sources. Backup: SideQuest, or adb install -r Spotless.apk"
           gh release upload spotless Spotless.apk --clobber
