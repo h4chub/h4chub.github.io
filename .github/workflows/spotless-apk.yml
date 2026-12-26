@@ -1,0 +1,44 @@
+# Builds the signed Quest APK. Run it by hand from the Actions tab; it lands under Releases.
+# Needs two repo secrets: SPOTLESS_KEYSTORE (base64 of the keystore) and SPOTLESS_KEYSTORE_PASSWORD.
+name: Spotless APK
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: spotless-android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Set up the packager
+        run: |
+          npm i -g @meta-quest/bubblewrap-cli@1.24.1
+          [ -e "$ANDROID_HOME/tools" ] || sudo ln -s "$ANDROID_HOME/cmdline-tools/latest" "$ANDROID_HOME/tools"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          mkdir -p ~/.bubblewrap
+          echo "{\"jdkPath\":\"$JAVA_HOME\",\"androidSdkPath\":\"$ANDROID_HOME\"}" > ~/.bubblewrap/config.json
+      - name: Build
+        env:
+          KEYSTORE: ${{ secrets.SPOTLESS_KEYSTORE }}
+          BUBBLEWRAP_KEYSTORE_PASSWORD: ${{ secrets.SPOTLESS_KEYSTORE_PASSWORD }}
+          BUBBLEWRAP_KEY_PASSWORD: ${{ secrets.SPOTLESS_KEYSTORE_PASSWORD }}
+        run: |
+          [ -n "$KEYSTORE" ] || { echo "::error::Add the SPOTLESS_KEYSTORE secret first"; exit 1; }
+          echo "$KEYSTORE" | base64 -d > android.keystore
+          bubblewrap update --skipVersionUpgrade
+          bubblewrap build
+          mv app-release-signed.apk Spotless.apk
+          rm android.keystore
+      - name: Publish
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release view spotless > /dev/null 2>&1 || gh release create spotless --title "Spotless for Quest" --notes "Sideload with: adb install -r Spotless.apk"
+          gh release upload spotless Spotless.apk --clobber

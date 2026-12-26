@@ -1,0 +1,3 @@
+// Shrinks everything except positions, which must stay exact because dirt masks line up with them.
+import { NodeIO } from '@gltf-transform/core'; import { ALL_EXTENSIONS } from '@gltf-transform/extensions'; import { quantize, dedup, weld } from '@gltf-transform/functions'; import fs from 'fs';
+for (const f of process.argv.slice(2)) { const io = new NodeIO().registerExtensions(ALL_EXTENSIONS), d = await io.read(f), a = fs.statSync(f).size; await d.transform(weld(), quantize({ pattern: /^(NORMAL|TEXCOORD_0|COLOR_0)$/, quantizeNormal: 8, quantizeTexcoord: 14, quantizeColor: 16 })); await io.write(f, d); console.log(f.split('/').pop(), a >> 10, '->', fs.statSync(f).size >> 10, 'KB'); }

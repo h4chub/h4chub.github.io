@@ -1,0 +1,223 @@
+{
+ "washer": {
+  "kind": "loop",
+  "secs": 5.5,
+  "vol": 0.95,
+  "rate": [
+   0.96,
+   1.05
+  ],
+  "cut": [
+   7000,
+   15000
+  ],
+  "from": [
+   {
+    "name": "washer",
+    "title": "Pressure washer",
+    "id": "cmy4h6hij00al08lbxauf6cbn",
+    "url": "https://soundza.com/g/cmy4h6hij00al08lbxauf6cbn",
+    "ai": true
+   }
+  ]
+ },
+ "sponge": {
+  "kind": "loop",
+  "secs": 4,
+  "vol": 1.2,
+  "rate": [
+   0.8,
+   1.3
+  ],
+  "cut": [
+   5000,
+   14000
+  ],
+  "from": [
+   {
+    "name": "sponge",
+    "title": "Wet sponge scrub",
+    "id": "cmy4h73yo00ca08lbkdf4488x",
+    "url": "https://soundza.com/g/cmy4h73yo00ca08lbkdf4488x",
+    "ai": true
+   }
+  ]
+ },
+ "vacuum": {
+  "kind": "loop",
+  "secs": 8,
+  "vol": 0.8,
+  "rate": [
+   1,
+   1.14
+  ],
+  "cut": [
+   6500,
+   14000
+  ],
+  "from": [
+   {
+    "name": "vacuum",
+    "title": "Vacuum Cleaner",
+    "id": "cmv5oa43q000t06kzf33idpvf",
+    "url": "https://soundza.com/sound/vacuum-cleaner"
+   }
+  ]
+ },
+ "foam": {
+  "kind": "loop",
+  "secs": 6,
+  "vol": 0.9,
+  "rate": [
+   0.98,
+   1.04
+  ],
+  "from": [
+   {
+    "name": "foam",
+    "title": "Surface Cleaner Spray",
+    "id": "cmx5l48ot5xrucm2qw51h9sp3",
+    "url": "https://soundza.com"
+   }
+  ]
+ },
+ "scraper": {
+  "kind": "loop",
+  "secs": 7,
+  "vol": 1,
+  "rate": [
+   0.78,
+   1.25
+  ],
+  "cut": [
+   4500,
+   13000
+  ],
+  "from": [
+   {
+    "name": "scraper",
+    "title": "Wet Tile Rubber Squeak",
+    "id": "cmx5obpcg5tfexmhn69fydr35",
+    "url": "https://soundza.com/sound/wet-tile-rubber-squeak"
+   }
+  ]
+ },
+ "slime": {
+  "secs": 0.7,
+  "takes": 1,
+  "vol": 0.85,
+  "vary": 0.2,
+  "from": [
+   {
+    "name": "slime1",
+    "title": "Slime 7",
+    "id": "cmv5n999u01tz06l4p445tnbg",
+    "url": "https://soundza.com/sound/slime-7-1"
+   },
+   {
+    "name": "slime2",
+    "title": "Slime 7",
+    "id": "cmv5n999u01tt06l44fkx0cdq",
+    "url": "https://soundza.com/sound/slime-7-1"
+   },
+   {
+    "name": "slime3",
+    "title": "Slime 7",
+    "id": "cmv5n999u01tv06l4y3tg8it2",
+    "url": "https://soundza.com/sound/slime-7-1"
+   },
+   {
+    "name": "slime4",
+    "title": "Slime 7",
+    "id": "cmv5n999u01tx06l43ash99ig",
+    "url": "https://soundza.com/sound/slime-7-1"
+   },
+   {
+    "name": "slime5",
+    "title": "Slime 7",
+    "id": "cmv5n999u01u006l4pb2tpanb",
+    "url": "https://soundza.com/sound/slime-7-1"
+   },
+   {
+    "name": "slime6",
+    "title": "Slime 7",
+    "id": "cmv5n999u01u206l4nwtz40cp",
+    "url": "https://soundza.com/sound/slime-7-1"
+   },
+   {
+    "name": "slime7",
+    "title": "Slime 7",
+    "id": "cmv5n999u01u506l4jn608u3n",
+    "url": "https://soundza.com/sound/slime-7-1"
+   }
+  ]
+ },
+ "mud": {
+  "secs": 0.8,
+  "takes": 3,
+  "vol": 0.85,
+  "vary": 0.2,
+  "from": [
+   {
+    "name": "mud",
+    "title": "Mud Splat",
+    "id": "cmvclqeo25aoms6mbjgbc4im1",
+    "url": "https://soundza.com"
+   }
+  ]
+ },
+ "pop": {
+  "secs": 0.5,
+  "takes": 3,
+  "vol": 0.75,
+  "vary": 0.18,
+  "from": [
+   {
+    "name": "pop1",
+    "title": "Plunger Suction Pop",
+    "id": "cmx8bjlryb34e4qs04yc9yshl",
+    "url": "https://soundza.com"
+   },
+   {
+    "name": "pop2",
+    "title": "Glass Suction Pop",
+    "id": "cmw7qksknwcw0w4hcs8jg81x9",
+    "url": "https://soundza.com"
+   }
+  ]
+ },
+ "slap": {
+  "secs": 0.4,
+  "takes": 2,
+  "vol": 0.6,
+  "vary": 0.16,
+  "from": [
+   {
+    "name": "slap1",
+    "title": "Hand Slap Wood Table",
+    "id": "cmukcyk2607fjukt1hs1k3s3h",
+    "url": "https://soundza.com"
+   },
+   {
+    "name": "slap2",
+    "title": "Slap 2",
+    "id": "cmv0gp82z007w06i9pv5tmj47",
+    "url": "https://soundza.com"
+   }
+  ]
+ },
+ "ape": {
+  "secs": 1.4,
+  "takes": 2,
+  "vol": 0.7,
+  "vary": 0.24,
+  "from": [
+   {
+    "name": "ape",
+    "title": "Chimp Vocalization",
+    "id": "cmvr6to3pxiovyfuxi8komarz",
+    "url": "https://soundza.com"
+   }
+  ]
+ }
+}
