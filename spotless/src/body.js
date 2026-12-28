@@ -1,9 +1,9 @@
 // How you get about: hands only, no legs. The hand part is a port of GorillaLocomotion by Another Axiom (MIT, see vendor/gorilla-LICENSE.txt),
-// so it moves the way your arms already expect, but tuned easier than Gorilla Tag: lighter gravity, and a small push takes you further. Around it sits a small rigid body: a head, a belly, gravity and friction.
+// so it moves the way your arms already expect, but easier than Gorilla Tag: normal gravity, but a small push takes you a lot further along. Around it sits a small rigid body: a head, a belly, gravity and friction.
 import * as THREE from '../vendor/three.module.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-export const HAND = .05, G = 7.2, DROP = .48; // DROP: eyes to belly. Let go of everything and the belly is on the floor
-const PREC = .995, MAXARM = 1.5, UNSTICK = 1, LIMIT = .25, JUMP = 1.4, MAXJUMP = 7,  HIST = 8, HEAD = .115, BELLY = .15;
+export const HAND = .05, G = 9.8, DROP = .48; // DROP: eyes to belly. Let go of everything and the belly is on the floor
+const PREC = .995, MAXARM = 1.5, UNSTICK = 1, LIMIT = .25, JUMP = 1.15, GO = 1.6, MAXJUMP = 7,  HIST = 8, HEAD = .115, BELLY = .15;
 
 // ---------- sweeping a ball through the world ----------
 const box = new THREE.Box3(), p = V(), e1 = V(), e2 = V(), n = V(), c = V(), q = V(), ap = V(), dir = V(), best = { t: 1, n: V(), pt: V() }, cp = V();
@@ -57,7 +57,7 @@ export class Body {
     for (const i of [0, 1]) if (cur[i]) { W.subVectors(at(i), H[i].last); if (this.slide(H[i].last, HAND, W, !both, M)) { H[i].last.copy(M); col[i] = true; H[i].n.copy(this.hn); } else H[i].last.copy(at(i)); }
     // speed over the last few frames becomes your throw
     this.hi = (this.hi + 1) % HIST; W.subVectors(rig.position, this.lastPos).divideScalar(dt); this.avg.addScaledVector(W, 1 / HIST).addScaledVector(this.hist[this.hi], -1 / HIST); this.hist[this.hi].copy(W); this.lastPos.copy(rig.position);
-    const touching = col[0] || col[1]; if (touching) { const a = this.avg.length(); if (a > LIMIT) this.vel.copy(this.avg).multiplyScalar(a * JUMP > MAXJUMP ? MAXJUMP / a : JUMP); }
+    const touching = col[0] || col[1]; if (touching) { const a = this.avg.length(); if (a > LIMIT) { this.vel.set(this.avg.x * GO, this.avg.y * JUMP, this.avg.z * GO); this.vel.clampLength(0, MAXJUMP); } } // along the ground you get more out of a push than you put in, upwards about the same
     for (const i of [0, 1]) if (col[i]) { const g = at(i).distanceTo(H[i].last); if (g > UNSTICK) { F.subVectors(at(i), head); const l = len(F); if (!S.sweep(head, F.divideScalar(l), HAND * PREC, l - HAND)) { H[i].last.copy(at(i)); col[i] = false; } } }
     for (const i of [0, 1]) { if (col[i] && !H[i].touch) onTouch?.(i, sp[i]); H[i].touch = col[i]; H[i].speed = sp[i]; }
     // ---- the rigid body: falls, lands on its belly, slides to a stop ----
