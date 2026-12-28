@@ -37,4 +37,5 @@ edit(G, [
  ('        // The name for the application\n', "        ndk { abiFilters 'arm64-v8a' }\n\n        // The name for the application\n"),
 ])
 open('app/spotless.pro', 'w').write('-keep class com.meta.horizon.platform.ovr.** { *; }\n-dontwarn com.meta.horizon.**\n')
+edit(G, [("    implementation fileTree(include: ['*.jar'], dir: 'libs')\n", "    implementation fileTree(include: ['*.jar'], dir: 'libs')\n    implementation 'com.meta.horizon.platform.ovr:android-platform-sdk:77'\n")])
 print('launcher patched for app', APP)

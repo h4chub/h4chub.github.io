@@ -63,6 +63,11 @@ jobs:
           "$ANDROID_HOME"/build-tools/*/aapt2 dump badging Spotless.apk 2>/dev/null | grep -E "^package|uses-permission|native-code" | sort -u || true
           ls -l Spotless.apk
           rm android.keystore
+      - name: What the platform library offers
+        if: failure()
+        run: |
+          find ~/.gradle/caches -path "*horizon*" -name "*.aar" -o -path "*horizon*" -name "*.pom" -o -path "*horizon*" -name "*.jar" | sort -u
+          for a in $(find ~/.gradle/caches/modules-2 -path "*com.meta.horizon.platform.ovr*" -name "*.aar"); do mkdir -p /tmp/x && cd /tmp/x && unzip -qo "$a" && javap -cp classes.jar com.meta.horizon.platform.ovr.requests.Users com.meta.horizon.platform.ovr.requests.Request com.meta.horizon.platform.ovr.models.User com.meta.horizon.platform.ovr.Core; done
       - name: Publish
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
