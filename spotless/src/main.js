@@ -10,17 +10,18 @@ import { initAudio, voice, sfx, space, turnStroke } from './audio.js';
 import { Net, deflate, inflate, MAX } from './net.js';
 import { Tutorial } from './tutorial.js';
 import { loadProps, loadThumbs, group } from './assets.js';
-import { Ape, FUR } from './ape.js';
+import { Ape } from './ape.js';
 import { MUD } from './wash.js';
 import { Body, Space, DROP } from './body.js';
 import { Depot } from './lobby.js';
 import { Voice } from './voice.js';
+import { Wardrobe, Mirrors, loadWear, dress, pack as packLook, unpack as unpackLook, colorOf, STOCK, BARE } from './wear.js';
 
 const $ = id => document.getElementById(id), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UPV = V(0, 1, 0);
 const store = { get: (k, d) => { try { return JSON.parse(localStorage.getItem('spotless.' + k)) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem('spotless.' + k, JSON.stringify(v)); } catch {} } };
 const params = new URLSearchParams(location.search), BOOT = window.BOOT, APP = BOOT.app, { renderer, scene, rig, camera, loader, grips } = window.CTX;
 const PCOL = ['#ff9a3c', '#5b8cff', '#f060ad', '#7ddc4a'], PINK = ['#b8480a', '#1d3fbf', '#b81e6e', '#2f7d1c', '#8a6500', '#5a2fae']; // confetti, and each player's pen
-{ let k = .05; const add = (w, p) => p.then(v => { k += w; loader.set(k); return v; }); await Promise.all([add(.2, loadProps()), add(.05, loadThumbs()), add(.45, materials(renderer, f => { loader.set(k + .3 * f); })), ...['500 20px Archivo', '900 20px Archivo', '20px Pen', '600 20px Fredoka', '20px VT323'].map(f => document.fonts.load(f).catch(() => {}))]).catch(e => { $('err').textContent = 'Could not load the models: ' + e.message; throw e; }); }
+{ let k = .05; const add = (w, p) => p.then(v => { k += w; loader.set(k); return v; }); await Promise.all([add(.15, loadProps()), add(.05, loadWear()), add(.05, loadThumbs()), add(.45, materials(renderer, f => { loader.set(k + .3 * f); })), ...['500 20px Archivo', '900 20px Archivo', '20px Pen', '600 20px Fredoka', '20px VT323'].map(f => document.fonts.load(f).catch(() => {}))]).catch(e => { $('err').textContent = 'Could not load the models: ' + e.message; throw e; }); }
 
 // ---------- scene ----------
 const hemi = new THREE.HemisphereLight('#fff', '#888', 1.5), sun = new THREE.DirectionalLight('#fff', 1.6); scene.add(hemi, sun);
@@ -35,6 +36,8 @@ const size = () => { const w = innerWidth, h = innerHeight; if (!renderer.xr.isP
 
 // ---------- state ----------
 const S = { mode: 'landing', level: null, depot: null, tool: 0, last: 1, time: 0, vision: 0, combo: 0, comboT: 0, pc: false, hand: store.get('hand', 'right'), stick: store.get('stick', 0), turn: store.get('turn', 'snap'), tilt: store.get('tilt', 0), acc: 0, results: null, specs: null, seed: 1, mapId: null, score: 0, players: new Map(), busy: false, asked: new Map(), sent: new Set(), note: '', only: null, xrAR: false, joining: false };
+S.rgb = store.get('rgb', null); S.on = { ...BARE, ...store.get('wear', {}) };
+const myRgb = () => S.rgb || STOCK[net.id % 6], myLook = () => ({ rgb: myRgb(), on: S.on });
 const freshStats = () => ({ moved: 0, removed: Object.fromEntries(TOOLS.map(t => [t.id, 0])), foam: 0, litter: 0, visions: 0, tool: 'washer' });
 let stats = freshStats(); const isPC = () => S.pc, tut = new Tutorial(scene, isPC), inMap = () => !!S.level && S.mapId !== 'lobby' && S.mapId !== 'room';
 
@@ -276,11 +279,11 @@ const newSeed = () => (Math.random() * 1e9) | 0, NOTES = { lobby: '', pool: 'min
 async function load(id, seed, specs) {
   S.busy = true; S.mode = 'loading'; closeMenu(); showTool(false); voice(null, 0); jet.hide(); wheel.close(); tut.panel.mesh.visible = false; $('cross').hidden = true; const token = S.token = {}; if (!loader.busy) loader.show(id === 'room' ? 'Your room' : id === 'lobby' ? 'Spotless' : MAPS[id].name, NOTES[id]); loader.set(.2); await new Promise(r => setTimeout(r, 40)); clearLevel(); S.token = token;
   let L; try { L = await makeLevel(renderer, id, seed, specs, k => loader.set(.2 + .6 * k)); } catch (e) { S.busy = false; BOOT.log('load ' + id + ': ' + e.message); if (id !== 'lobby') { S.note = 'That place wouldn’t load'; await load('lobby', 1); arrive(); } else throw e; return false; } if (S.token !== token) { L.dispose(); return false; }
-  Object.assign(S, { mapId: id, seed, level: L, time: 0, score: 0, combo: 0, results: null, only: null, vision: 0 }); S.note = S.note || ''; batch = []; stats = freshStats(); inkOn.clear(); scene.add(L.group); space(id); light(); back.visible = id !== 'room'; back.material.color.set(L.info.bg || '#777'); if (id === 'lobby') S.depot = new Depot(L.world, depotApi); setMe(); for (const p of S.players.values()) muddy(p.ape); wet.clear(); S.busy = false; return true;
+  Object.assign(S, { mapId: id, seed, level: L, time: 0, score: 0, combo: 0, results: null, only: null, vision: 0 }); S.note = S.note || ''; batch = []; stats = freshStats(); inkOn.clear(); scene.add(L.group); space(id); light(); back.visible = id !== 'room'; back.material.color.set(L.info.bg || '#777'); if (id === 'lobby') { S.depot = new Depot(L.world, depotApi); S.ward = new Wardrobe(L.world, { look: myLook, color: () => colorOf(myRgb()), wear: (s, n) => { S.on = { ...S.on, [s]: n }; store.set('wear', S.on); } }); S.mirrors = new Mirrors(L.world); } setMe(); for (const p of S.players.values()) muddy(p.ape); wet.clear(); S.busy = false; return true;
 }
 const light = () => { hemi.color.copy(env.uSky.value); hemi.groundColor.copy(env.uGround.value); hemi.intensity = 2.1; sun.color.copy(env.uSunC.value); sun.intensity = 2; sun.position.copy(env.uSun.value).multiplyScalar(5); if (env.uLampC.value.r > .1) sun.color.lerp(env.uLampC.value, .35); };
 const muddy = ape => { ape.dirty(S.seed); if (!inMap()) ape.wash.polish(); };
-function clearLevel() { S.cast = null; S.depot?.dispose(); S.depot = null; S.level?.dispose(); S.level = null; S.token = null; back.visible = false; for (const o of occ.values()) o.removeFromParent(); occ.clear(); S.draw = null; drawG.visible = false; }
+function clearLevel() { S.cast = null; S.depot?.dispose(); S.ward?.dispose(); S.mirrors?.dispose(); S.depot = S.ward = S.mirrors = null; S.level?.dispose(); S.level = null; S.token = null; back.visible = false; for (const o of occ.values()) o.removeFromParent(); occ.clear(); S.draw = null; drawG.visible = false; }
 const SPOTS = [[0, 0], [-.7, .15], [.7, .15], [-.35, .75], [.35, .75], [0, 1.3]], PC_EYE = .95;
 function stand() { // put you on the spot, facing in, wherever you happen to be in your real room
   rig.position.set(0, 0, 0); rig.rotation.y = 0; if (S.mapId === 'room') { rig.updateMatrixWorld(true); return; } const sp = S.level.spawn, o = SPOTS[net.id % 6]; body.drop = S.pc ? PC_EYE : DROP; mouse.yaw = 0; mouse.pitch = -.12;
@@ -302,7 +305,8 @@ function finishLevel() {
 // ---------- the depot's computer ----------
 const depotApi = {
   get mates() { return mates; }, best: id => { const t = store.get('best.' + id, 0); return t ? clock(t) : ''; }, myRoom: () => roomPage(), pick, go: id => { if (net.role !== 'guest') startMap(id); }, enter: c => joinRoom(c), leaveRoom: () => leaveRoom(), joinMate,
-  status: () => ({ code: net.isPublic ? 'PUBLIC' : net.code, pub: net.isPublic, busy: S.joining, n: 1 + S.players.size, people: [{ id: net.id, name: mates.me.name }, ...[...S.players.values()].map(p => ({ id: p.id, name: nameOf(p.id) }))] }),
+  status: () => ({ code: net.isPublic ? 'PUBLIC' : net.code, pub: net.isPublic, busy: S.joining, n: 1 + S.players.size, people: [{ id: net.id, name: mates.me.name, color: colorOf(myRgb()) }, ...[...S.players.values()].map(p => ({ id: p.id, name: nameOf(p.id), color: p.ape.color || colorOf(STOCK[p.id % 6]) }))] }),
+  rgb: myRgb, color: () => colorOf(myRgb()), setRgb: (i, v) => { S.rgb = [...myRgb()]; S.rgb[i] = v; store.set('rgb', S.rgb); }, rename: n => mates.rename(n),
   options: () => [{ name: 'TURNING', value: S.turn === 'snap' ? 'CLICKS' : 'SMOOTH', next: () => keep('turn', cycle(['snap', 'smooth'], S.turn)) }, { name: 'HAND ANGLE', value: S.tilt ? (S.tilt > 0 ? '+' : '') + S.tilt : 'STRAIGHT', next: () => keep('tilt', cycle([0, 10, 20, 30, -30, -20, -10], S.tilt)) }, { name: 'TOOL HAND', value: S.hand.toUpperCase(), next: () => setHand(cycle(['left', 'right'], S.hand)) }, { name: 'LEFT STICK WALKS', value: S.stick ? 'YES' : 'NO', next: () => keep('stick', S.stick ? 0 : 1) }, { name: 'YOUR MIC', value: vc.blocked ? 'BLOCKED' : vc.asking ? 'ASKING' : vc.live ? 'ON' : 'MUTED', next: mic }, { name: 'OTHERS’ VOICES', value: vc.deaf ? 'OFF' : 'ON', next: () => { vc.deaf = !vc.deaf; store.set('deaf', vc.deaf ? 1 : 0); } }, { name: 'SHOW ME THE ROPES', value: store.get('tut', 0) ? 'NO' : 'YES', next: () => store.set('tut', store.get('tut', 0) ? 0 : 1) }] };
 
 // ---------- my room (passthrough) ----------
@@ -364,9 +368,9 @@ const net = new Net({
 });
 // ---------- talking ----------
 const vc = new Voice(net, camera, { log: m => BOOT.log(m), changed: () => { if (vc.blocked && !S.micTold) { S.micTold = true; say(APP ? 'Mic’s blocked. Get the newest Spotless app, then say yes when it asks' : 'Mic’s blocked. Allow it in the site settings, by the address bar'); } if (S.depot) S.depot.dirty = true; if (menu.open) menu.dirty = true; } }); vc.deaf = !!store.get('deaf', 0);
-function mic() { const was = vc.live || vc.asking; vc.toggle(); store.set('mic', was ? 0 : 1); buzz(toolCtrl(), .5, 40); }
+function mic() { vc.toggle(); buzz(toolCtrl(), .5, 40); } // off when you arrive. Press once for on, again for off
 function onMsg(m) {
-  if (m.t === 'p') { const p = addPlayer(m.id); if (m.n && m.n !== p.raw) named(p, m.n); p.goal = m; p.score = m.s; return; } if (m.t === 'left') return dropPlayer(m.id);
+  if (m.t === 'p') { const p = addPlayer(m.id); if (m.n && m.n !== p.raw) named(p, m.n); p.goal = m; p.score = m.s; if (m.v !== p.v) { p.v = m.v; dress(p.ape, unpackLook(String(m.v))); if (S.depot) S.depot.dirty = true; } return; } if (m.t === 'left') return dropPlayer(m.id);
   if (m.t === 'state') { syncing?.(m); return; } if (m.t === 'load') { guestLoad(m); return; }
   if (m.t === 'soon') { S.depot?.countdown(m.map); return; } if (m.t === 'pick') { if (net.role !== 'host' || S.busy) return; if (m.map === 'lobby') { if (S.results) toDepot(); } else if (S.mapId === 'lobby' && MAPS[m.map]) pick(m.map); return; }
   if (m.t === 'mate') { // asked, or said yes
@@ -381,7 +385,7 @@ async function guestLoad(m) { pending.length = 0; if (await load(m.map, m.seed))
 async function joinRoom(code, quiet) {
   if (S.joining) return; S.joining = true; pending.length = 0; const state = new Promise(r => { syncing = r; }), tell = t => { if (S.depot) S.depot.say(t); }; if (!quiet) tell('Hold on');
   try {
-    const m = await net.enter(code, tell); setMe(); vc.enter(store.get('mic', 0), net.isPublic); vc.sync(); if (!m) { syncing = null; S.joining = false; sfx.join(); tell(''); if (quiet) say('Room’s yours now'); muddyMe(quiet); return; } if (m.map !== S.mapId || (m.map !== 'lobby' && m.seed !== S.seed)) { if (!(await load(m.map, m.seed))) throw Object.assign(new Error(''), { quiet: 1 }); } else muddyMe(quiet);
+    const m = await net.enter(code, tell); setMe(); vc.enter(quiet); vc.sync(); if (!m) { syncing = null; S.joining = false; sfx.join(); tell(''); if (quiet) say('Room’s yours now'); muddyMe(quiet); return; } if (m.map !== S.mapId || (m.map !== 'lobby' && m.seed !== S.seed)) { if (!(await load(m.map, m.seed))) throw Object.assign(new Error(''), { quiet: 1 }); } else muddyMe(quiet);
     const st = await Promise.race([state, new Promise((_, n) => setTimeout(() => n(new Error('The room went quiet')), 15000))]), w = S.level.world; S.time = m.time; if (w.names.length) { w.unpack(await inflate(bytes(st.z))); st.done.forEach(i => w.clear(i)); st.gone.forEach(i => { const d = S.level.debris[i]; if (d) { d.state = 2; d.mesh.visible = false; } }); S.level.clumps?.snap(); } if (st.soon) S.depot?.countdown(st.soon);
     for (const [i, x] of st.furs || []) if (i !== net.id) addPlayer(i).ape.wash?.unpack(await inflate(bytes(x))); syncing = null; S.joining = false; if (S.mode === 'loading') arrive(); tell(''); pending.splice(0).forEach(apply); sfx.join();
   } catch (e) { syncing = null; S.joining = false; if (e.quiet && S.mode !== 'loading') { tell(''); return; } net.close(); dropPlayers(); setMe(); if (S.mode === 'loading') { await load('lobby', 1); arrive(); } if (e.message) { if (S.depot) S.depot.say(e.message, true); else say('Lost the others. It’s just you now'); } }
@@ -392,14 +396,14 @@ async function joinMate(m) { if (S.joining) return; S.depot.page = 'CODE'; S.dep
 const tagOf = (p, n) => { p.tag?.removeFromParent(); p.tag?.material.map.dispose(); p.tag?.material.dispose(); p.tag = nametag(n); p.g.add(p.tag); };
 function named(p, n) { p.raw = n; const first = !p.name; p.name = cleanName(n) || 'Player ' + (p.id + 1); tagOf(p, p.name); if (p.mid && mates.has(p.mid)) mates.add(p.mid, p.name); if (first && S.level && !S.busy) say(`${p.name} turned up`); if (menu.open) menu.dirty = true; if (S.depot) S.depot.dirty = true; } // names arrive with the first pose
 function addPlayer(id) {
-  let p = S.players.get(id); if (p) return p; const g = new THREE.Group(), ape = new Ape(id), th = new THREE.Group(); g.add(ape.root, th); const ms = TOOLS.map(t => { const m = toolModel(t.id); m.visible = false; th.add(m); return m; }), jt = new Jet(scene); scene.add(g); p = { id, g, ape, th, ms, jt, hp: V(), hq: new THREE.Quaternion(), op: V(), oq: new THREE.Quaternion(), tip: V(), goal: null, score: 0 }; tagOf(p, 'Player ' + (id + 1)); g.visible = false; if (S.level) muddy(ape); S.players.set(id, p); if (S.depot) S.depot.dirty = true; return p; }
+  let p = S.players.get(id); if (p) return p; const g = new THREE.Group(), ape = new Ape(id); dress(ape, { rgb: STOCK[id % 6], on: BARE }); const th = new THREE.Group(); g.add(ape.root, th); const ms = TOOLS.map(t => { const m = toolModel(t.id); m.visible = false; th.add(m); return m; }), jt = new Jet(scene); scene.add(g); p = { id, g, ape, th, ms, jt, hp: V(), hq: new THREE.Quaternion(), op: V(), oq: new THREE.Quaternion(), tip: V(), goal: null, score: 0 }; tagOf(p, 'Player ' + (id + 1)); g.visible = false; if (S.level) muddy(ape); S.players.set(id, p); if (S.depot) S.depot.dirty = true; return p; }
 function dropPlayer(id) { const p = S.players.get(id); if (!p) return; p.g.removeFromParent(); p.jt.mesh.removeFromParent(); S.players.delete(id); S.asked.delete(id); S.sent.delete(id); if (S.depot) S.depot.dirty = true; if (S.level) { say(`${p.name || 'P' + (id + 1)} went home`); sfx.leave(); } }
 function dropPlayers() { for (const p of S.players.values()) { p.g.removeFromParent(); p.jt.mesh.removeFromParent(); } S.players.clear(); S.asked.clear(); S.sent.clear(); if (S.depot) S.depot.dirty = true; }
 const offPose = () => { const i = S.hand === 'left' ? 1 : 0; return S.pc || !RAW[i].on ? null : [...r3(HV[i]), ...r3(HQ[i])]; }, r3 = v => v.toArray().map(n => Math.round(n * 1000) / 1000); let poseT = 0;
 function netFrame(dt) {
   if (net.active && S.level) {
     sendT += dt; if (batch.length && sendT > 0.08) { sendT = 0; net.send({ t: 's', d: new Uint8Array(new Int16Array(batch).buffer) }); batch = []; } if (wet.size && sendT + dt > .06) { for (const [p, d] of wet) net.send({ t: 'w', p, d: new Uint8Array(new Int16Array(d).buffer) }); wet.clear(); } poseT += dt;
-    if (poseT > .05) { poseT = 0; const ti = S.hand === 'left' && !S.pc ? 0 : 1, f = +(S.mode === 'play'); if (f || S.pc) { toolRoot.getWorldPosition(tmp); toolRoot.getWorldQuaternion(q); } else { tmp.copy(RAW[ti].on ? HV[ti] : head); q.copy(HQ[ti]); } net.send({ t: 'p', n: mates.me.name, h: r3(head), hq: r3(hq), k: r3(tmp), kq: r3(q), tool: S.tool, f, l: +(S.hand === 'left' && !S.pc), o: offPose(), c: me ? me.side.flatMap(a => a.curl.map(v => Math.round(v * 9))).join('') : 0, u: useInfo && f ? [...r3(useInfo.a), ...r3(useInfo.b)] : null, s: Math.round(S.score) }); }
+    if (poseT > .05) { poseT = 0; const ti = S.hand === 'left' && !S.pc ? 0 : 1, f = +(S.mode === 'play'); if (f || S.pc) { toolRoot.getWorldPosition(tmp); toolRoot.getWorldQuaternion(q); } else { tmp.copy(RAW[ti].on ? HV[ti] : head); q.copy(HQ[ti]); } net.send({ t: 'p', n: mates.me.name, v: packLook(myRgb(), S.on), h: r3(head), hq: r3(hq), k: r3(tmp), kq: r3(q), tool: S.tool, f, l: +(S.hand === 'left' && !S.pc), o: offPose(), c: me ? me.side.flatMap(a => a.curl.map(v => Math.round(v * 9))).join('') : 0, u: useInfo && f ? [...r3(useInfo.a), ...r3(useInfo.b)] : null, s: Math.round(S.score) }); }
   }
   const k = 1 - Math.exp(-dt * 16); for (const p of S.players.values()) {
     const m = p.goal; if (!m) continue; const f = p.g.visible ? k : 1; p.g.visible = !!S.level && !loader.busy; p.hp.lerp(tmp.fromArray(m.h), f); p.hq.slerp(q.fromArray(m.hq), f); if (m.o) { p.op.lerp(tmp.fromArray(m.o), f); p.oq.slerp(q.fromArray(m.o, 3), f); } p.th.position.lerp(tmp.fromArray(m.k), f); p.th.quaternion.slerp(q.fromArray(m.kq), f); p.ms.forEach((x, i) => { x.visible = !!m.f && i === m.tool; }); { p.th.updateMatrixWorld(true); const hold = { p: V(), q: new THREE.Quaternion(), fist: !!m.f }; if (m.f) gripOn(m.tool, !!m.l, p.th.matrixWorld, p.th.quaternion, hold.p, hold.q); else { hold.p.copy(p.th.position); hold.q.copy(p.th.quaternion); } const of = m.o ? { p: p.op, q: p.oq } : null, hs = m.l ? [hold, of] : [of, hold]; if (/^\d{10}$/.test(m.c)) hs.forEach((h, i) => { if (h) h.curl = [...m.c.slice(i * 5, i * 5 + 5)].map(v => v / 9); }); p.ape.pose(p.hp, p.hq, hs, dt, !!m.u); p.ape.wash?.update(dt, p.hq, drip); p.tag.position.copy(p.hp); p.tag.position.y += .33; p.ape.root.visible = p.tag.visible = p.hp.distanceToSquared(head) > .1; // standing in someone's head shows you nothing instead of the inside of it
@@ -420,7 +424,7 @@ function move(dt) { // free: hands are busy with paperwork, so you just sit ther
 const GRIP = { pen: [.012, -.03, .1, -.9], washer: [.036, -.06, .055, -1.45], foam: [.036, -.056, .055, -1.45], sponge: [0, .03, .06, 0], scraper: [0, .03, .06, 0], vacuum: [0, .128, .062, 0] };
 function gripOn(tool, left, mat, quat, p, out) { const g = GRIP[tool === 'pen' ? tool : TOOLS[tool].id], s = left ? -1 : 1; p.set(g[0] * s, g[1], g[2]).applyMatrix4(mat); return out.copy(quat).multiply(gq.setFromAxisAngle(ZAX, g[3] * s)); }
 // ---------- our own arms ----------
-function setMe() { if (me?.id !== net.id) { const w = me?.wash?.pack(); me?.root.removeFromParent(); me = new Ape(net.id, true); scene.add(me.root); me.dirty(S.seed); if (w) me.wash.unpack(w); } if (S.busy || !me.wash) muddy(me); }
+function setMe() { if (me?.id !== net.id) { const w = me?.wash?.pack(); me?.root.removeFromParent(); me = new Ape(net.id, true); scene.add(me.root); me.dirty(S.seed); if (w) me.wash.unpack(w); } if (S.busy || !me.wash) muddy(me); dress(me, myLook()); }
 const HX = [V(), V()], HXQ = [0, 1].map(() => new THREE.Quaternion());
 function drawMe(dt) {
   if (!me) return; const show = !!S.level && !loader.busy && (['play', 'over', 'lobby'].includes(S.mode) || menu.root.visible) || S.mode === 'scan'; me.root.visible = show; if (!show) return; const board = menu.root.visible, hs = [null, null], ti = S.hand === 'left' && !S.pc ? 0 : 1;
@@ -428,7 +432,7 @@ function drawMe(dt) {
   const holding = S.mode === 'play' || pen.visible; if (holding && (hs[ti] || S.pc)) { toolRoot.updateWorldMatrix(true, false); toolRoot.getWorldQuaternion(q); gripOn(pen.visible ? 'pen' : S.tool, ti === 0, toolRoot.matrixWorld, q, HX[ti], HXQ[ti]); const f = S.pc ? null : fingers(ti), pull = S.pc ? +inp.use : inp.use || !f ? 1 : (f[0] - .24) / .76; hs[ti] = { p: HX[ti], q: HXQ[ti], curl: [.62 + .38 * Math.max(0, pull), 1, 1, 1, 1] }; }
   if (S.pc) { HX[0].set(-0.34, -0.52, -0.1).applyQuaternion(hq).add(head); HXQ[0].copy(hq); hs[0] = { p: HX[0], q: HXQ[0], fist: false }; if (S.mode === 'lobby') hs[1] = null; }
   if (board) { menu.tilt.updateWorldMatrix(true, false); boardM.copy(menu.tilt.matrixWorld); BQ.setFromRotationMatrix(boardM); const i = 1 - ti, sd = i ? 1 : -1; HX[i].copy(HOLD).applyMatrix4(boardM); HXQ[i].copy(BQ).multiply(gq.setFromEuler(new THREE.Euler(1.25, 0, -.35 * sd))); hs[i] = { p: HX[i], q: HXQ[i], fist: true }; if (S.pc) hs[ti] = null; }
-  me.pose(head, hq, hs, dt); me.wash?.update(dt, hq, drip);
+  dress(me, myLook()); S.hs = hs; me.pose(head, hq, hs, dt); me.wash?.update(dt, hq, drip);
 }
 
 // ---------- frame ----------
@@ -447,7 +451,7 @@ function step(dt, now, frame) {
     dot.visible = xr && !!h; if (h) { dot.position.copy(h.point); dot.quaternion.setFromRotationMatrix(menu.mesh.matrixWorld); } renderer.domElement.style.cursor = r.over ? 'pointer' : 'default'; if (['pause', 'sheet'].includes(S.mode) && pressed('menu')) resume();
   } else if (loader.busy && S.mode !== 'landing') { /* hands are for wiping the window */ }
   else if (S.mode === 'draw') drawing();
-  else if (S.mode === 'lobby') { if (pressed('menu')) pause(); else if (S.pc && mouse.click) S.typing = S.depot.click(aim.o, aim.d); }
+  else if (S.mode === 'lobby') { if (pressed('menu')) pause(); else if (S.pc && mouse.click) { S.typing = S.depot.click(aim.o, aim.d); if (!S.typing) S.ward?.click(aim.o, aim.d); } }
   else if (S.mode === 'play' && S.level) {
     if (!S.results) S.time += dt; if (pressed('menu')) pause(); else {
       if (pressed('grip')) { wheel.open(aim.o.clone().addScaledVector(aim.d, S.pc ? 0.62 : 0.5), head, S.tool); sfx.open(); } if (wheel.group.visible) { inp.use = false; if (wheel.aim(aim.o, aim.d)) { sfx.hover(); buzz(toolCtrl(), 0.4, 18); } if (!inp.grip) { const i = wheel.close(); if (i >= 0) equip(i); } }
@@ -457,10 +461,13 @@ function step(dt, now, frame) {
         if (tut.fresh || S.pc) { m.position.copy(tmp); if (tut.fresh) m.scale.setScalar(.3); tut.fresh = false; } else if (tut.t >= hold || m.position.distanceTo(tmp) > .12) m.position.lerp(tmp, 1 - Math.exp(-dt * (tut.t >= hold ? 12 : 4))); m.scale.setScalar(m.scale.x + (sz - m.scale.x) * Math.min(1, dt * 10)); m.lookAt(head); m.rotateZ(-.03); m.material.depthTest = tut.t >= hold; m.renderOrder = 30; }
       const L = S.level, w = L.world; if (!S.results && L.progress() > .985) for (let j = 1; j <= w.names.length; j++) if (!w.done[j] && w.frac(j) < .16) complete(j, true); if (!S.results && !L.remaining() && L.debris.every(d => d.state)) finishLevel(); }
   } else if (S.mode === 'over') { S.overT += dt; if (S.overT > 2.6) { S.mode = 'pause'; openMenu('results'); } }
-  if (S.depot && !loader.busy) { const ok = S.mode === 'lobby'; S.depot.update(dt, [0, 1].map(i => ok && RAW[i].on ? { tip: TIP[i], palm: HV[i] } : null), (i, k, ms) => buzz(byHand(sideOf(i)), k, ms)); } if (S.level) { S.level.clumps?.update(dt, popped); litter(dt); S.level.world.update(dt); }
+  if (S.depot && !loader.busy) { const ok = S.mode === 'lobby'; S.depot.update(dt, [0, 1].map(i => ok && RAW[i].on ? { tip: TIP[i], palm: HV[i] } : null), (i, k, ms) => buzz(byHand(sideOf(i)), k, ms)); S.ward?.update(dt, [0, 1].map(i => ok && RAW[i].on ? { tip: TIP[i], palm: HV[i] } : null), head, (i, k, ms) => buzz(byHand(sideOf(i)), k, ms)); } if (S.level) { S.level.clumps?.update(dt, popped); litter(dt); S.level.world.update(dt); }
   if (pressed('mic') && S.mode !== 'landing' && !loader.busy) mic(); S.vision = Math.max(0, S.vision - dt); env.uVision.value = Math.min(1, S.vision * 1.5); env.uOnly.value = S.only && S.level ? S.level.world.names.indexOf(S.only) + 1 : 0; wheel.update(dt); paperwork(dt); drawMe(dt); netFrame(dt); vc.update(dt, S.players, head, hq, loader.busy || menu.open || S.mode === 'landing');
-  parts.u.h.value = renderer.xr.isPresenting ? renderer.xr.getBaseLayer?.()?.framebufferHeight || 1760 : renderer.domElement.height; parts.update(dt); mouse.click = false; S.fr = (S.fr || 0) + 1; if (!S.noRender) renderer.render(scene, camera);
+  parts.u.h.value = renderer.xr.isPresenting ? renderer.xr.getBaseLayer?.()?.framebufferHeight || 1760 : renderer.domElement.height; parts.update(dt); mouse.click = false; S.fr = (S.fr || 0) + 1; const mir = !loader.busy && S.mirrors?.pick(head, fwd, pace.lv > 1 ? 3 : 9); if (!S.noRender) { renderer.render(scene, camera); if (mir) reflect(dt); }
 }
+// you, whole, for the mirror: the one you walk round in has no head, since you're looking out of it
+let twin = null;
+function reflect(dt) { twin ??= new Ape(0); if (me?.root.visible && S.hs) { dress(twin, myLook()); twin.say = vc.say; twin.pose(head, hq, S.hs, dt); } twin.root.visible = !!me?.root.visible; S.mirrors.render(renderer, camera, [twin.root, S.ward.group, ...[...S.players.values()].filter(p => p.g.visible).map(p => p.g)], scene); }
 
 // ---------- entering and leaving ----------
 async function enterXR(given) { // from the website. The app is already in by the time this file has loaded
@@ -471,7 +478,7 @@ function exit() { if (renderer.xr.isPresenting) renderer.xr.getSession().end(); 
 // behind the front page: the depot, with a couple of the crew in it
 async function backdrop() {
   if (!(await load('lobby', 1))) return; S.mode = 'landing'; me.root.visible = false; loader.done().then(() => loader.hide()); const E = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, 'YXZ')), H = (p, q, fist) => ({ p, q, fist });
-  S.cast = [[0, V(.75, .5, .7), .5, 'washer'], [1, V(1.55, .5, -.6), .75, 'vacuum'], [2, V(-3.2, 2.27, -2.75), -.5, null]].map(([id, p, yaw, tool]) => { const a = new Ape(id), g = new THREE.Group(); g.userData.extra = 1; g.add(a.root); g.position.copy(p); g.rotation.y = Math.PI + yaw; S.level.group.add(g); if (tool) { const m = toolModel(tool); m.position.set(.22, -.24, -.3); m.rotation.set(-.12, .15, 0); g.add(m); } return { a, tool, H, E, seed: id }; });
+  S.cast = [[0, V(.75, .5, .7), .5, 'washer'], [1, V(1.55, .5, -.6), .75, 'vacuum'], [2, V(-3.2, 2.27, -2.75), -.5, null]].map(([id, p, yaw, tool]) => { const a = new Ape(id), g = new THREE.Group(); dress(a, { rgb: STOCK[id], on: { ...BARE, ...[{ hat: 1 }, { hat: 5, body: 3 }, { hat: 9, face: 2 }][id] } }); g.userData.extra = 1; g.add(a.root); g.position.copy(p); g.rotation.y = Math.PI + yaw; S.level.group.add(g); if (tool) { const m = toolModel(tool); m.position.set(.22, -.24, -.3); m.rotation.set(-.12, .15, 0); g.add(m); } return { a, tool, H, E, seed: id }; });
 }
 function acting(now) { for (const c of S.cast || []) { const t = now / 1000 + c.seed * 2, { H, E } = c; c.a.pose(V(0, Math.sin(t * 1.6) * .008, 0), E(Math.sin(t * .7) * .06, Math.sin(t * .5) * .22, Math.sin(t * .9) * .04), c.tool ? (() => { const m = new THREE.Matrix4().compose(V(.22, -.24, -.3), E(-.12, .15, 0), V(1, 1, 1)), h = H(V(), new THREE.Quaternion(), true); gripOn(toolIndex(c.tool), false, m, E(-.12, .15, 0), h.p, h.q); return [H(V(-.26, -.42 + Math.sin(t * 1.3) * .02, -.26), E(.1, .2, .1)), h]; })() : [H(V(-.3, .22 + Math.sin(t * 6) * .03, -.12), E(1.3, .1, Math.sin(t * 6) * .35)), H(V(.3, -.44, -.16), E(0, -.2, 0))], .016, !!c.tool && Math.sin(t * .8) > .2); c.a.mood = c.tool ? 0 : .75; } }
 $('vr').onclick = () => enterXR().catch(() => {}); $('pc').onclick = async () => { initAudio(); S.pc = true; S.cast = null; $('landing').hidden = true; loader.show('Spotless', ''); if (await load('lobby', 1)) arrive(); };
@@ -479,4 +486,4 @@ $('vr').onclick = () => enterXR().catch(() => {}); $('pc').onclick = async () =>
   const has = m => navigator.xr?.isSessionSupported(m).catch(() => false) ?? false; S.xrAR = !!(await has('immersive-ar')); const vr = S.xrAR || (await has('immersive-vr')); $('get').hidden = APP; if (vr && !APP) { const st = await navigator.permissions?.query({ name: 'microphone' }).catch(() => null), m = $('mic'); m.hidden = st?.state === 'granted'; m.onclick = async () => { try { (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach(t => t.stop()); m.lastElementChild.textContent = 'Done. A turns it on and off in the game'; m.disabled = true; } catch { m.lastElementChild.textContent = 'The browser said no. Allow it in the site settings, by the address bar'; } }; } $('vr').disabled = !vr; $('vrt').textContent = vr ? 'Put the headset on' : 'Needs a Quest'; $('vrs').textContent = vr ? 'Drops you in the depot' : 'Open this page in the headset’s browser'; if (matchMedia('(pointer: coarse)').matches && !vr) $('pc').hidden = true;
   if (!APP) return backdrop(); BOOT.log('game loaded'); let on = false; setTimeout(() => { if (!on) backdrop(); }, 6000); const s = await window.CTX.ready; on = true; S.xrAR = BOOT.mode === 'immersive-ar'; if (s) { $('landing').hidden = true; await inside(s); } else backdrop();
 })();
-if (params.has('test')) window.spotless = { vc, THREE, V, spotlessApe, S, net, step, aim, mouse, keys, rig, camera, scene, renderer, menu, tut, wheel, equip, startMap, joinRoom, leaveRoom, toDepot, complete, pct, castLevel, roomPage, scanRoom, startDrawing, go, menuRoute: () => menuRoute, mates, head, enterXR, body, HV, HQ, TIP, RAW, loader, env, back, stats: () => stats, me: () => me, pause, resume, drawPts };
+if (params.has('test')) window.spotless = { get vc() { return vc; }, THREE, V, spotlessApe, S, net, step, aim, mouse, keys, rig, camera, scene, renderer, menu, tut, wheel, equip, startMap, joinRoom, leaveRoom, toDepot, complete, pct, castLevel, roomPage, scanRoom, startDrawing, go, menuRoute: () => menuRoute, mates, head, enterXR, body, HV, HQ, TIP, RAW, loader, env, back, stats: () => stats, me: () => me, pause, resume, drawPts };

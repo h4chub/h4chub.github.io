@@ -11,10 +11,10 @@ export const spaced = id => id.slice(0, 4) + ' ' + id.slice(4), peerOf = id => P
 export class Mates {
   constructor(net, changed) {
     this.net = net; this.changed = changed; this.list = load('mates', []).filter(m => isId(m?.id)).map(m => ({ id: m.id, name: cleanName(m.name) })); this.on = new Map(); this.watching = false; this.beacon = null; this.asker = null;
-    this.me = load('me', null); if (!isId(this.me?.id)) { const r = crypto.getRandomValues(new Uint32Array(2)); this.me = { id: String(10000000 + r[0] % 90000000), name: NAMES[r[1] % NAMES.length] }; save('me', this.me); } const meta = cleanName(load('meta', '')); if (meta && meta !== this.me.name) { this.me.name = meta; save('me', this.me); } // the headset's own username beats the made-up one
+    this.me = load('me', null); if (!isId(this.me?.id)) { const r = crypto.getRandomValues(new Uint32Array(2)); this.me = { id: String(10000000 + r[0] % 90000000), name: NAMES[r[1] % NAMES.length] }; save('me', this.me); } const meta = cleanName(load('meta', '')); if (meta && !this.me.typed && meta !== this.me.name) { this.me.name = meta; save('me', this.me); } // the headset's own username beats the made-up one, but not one you typed in
     setInterval(() => this.tick(), 1000);
   }
-  rename(n) { this.me.name = cleanName(n) || this.me.name; save('me', this.me); }
+  rename(n) { n = cleanName(n); if (!n) return; this.me.name = n; this.me.typed = true; save('me', this.me); }
   has(id) { return this.list.some(m => m.id === id); }
   add(id, name = '') { if (!isId(id) || id === this.me.id) return false; const m = this.list.find(x => x.id === id); name = cleanName(name); if (m) { if (name) m.name = name; } else this.list.push({ id, name }); save('mates', this.list); this.changed(); return true; }
   drop(id) { this.list = this.list.filter(m => m.id !== id); this.on.delete(id); save('mates', this.list); this.changed(); }

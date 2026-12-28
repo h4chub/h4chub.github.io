@@ -5,21 +5,20 @@ import { MAPS } from './maps.js';
 import { THUMBS } from './assets.js';
 import { PUBLIC, cleanCode, MAX } from './net.js';
 import { spaced, short, isId } from './mates.js';
-import { FUR } from './ape.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }, texOf = c => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
 const PX = .08, PY = .056, W = 960, H = 640, INK = '#0d1512', AMBER = '#ffd45e', DIM = '#a07f2c', HOT = '#ff7a4a', GREEN = '#8fe388';
-const FN = [['CODE', '#ffc81f'], ['PUBLIC', '#58b52a'], ['MATES', '#3aa0d8'], ['MY ROOM', '#e85a9a'], ['SETUP', '#f4ead2']];
+const FN = [['CODE', '#ffc81f'], ['PUBLIC', '#58b52a'], ['MATES', '#3aa0d8'], ['YOU', '#ff8a3d'], ['MY ROOM', '#e85a9a'], ['SETUP', '#f4ead2']];
 const ROWS = ['1234567890', 'QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'];
 
 export class Depot {
   constructor(world, api) {
-    this.api = api; this.w = world; this.group = new THREE.Group(); world.group.add(this.group); this.page = 'CODE'; this.text = ''; this.msg = ''; this.err = false; this.t = 0; this.dirty = true; this.rows = []; this.hot = [null, null]; this.last = [V(), V()]; this.soon = null;
+    this.api = api; this.w = world; this.group = new THREE.Group(); world.group.add(this.group); this.page = 'CODE'; this.text = ''; this.msg = ''; this.err = false; this.t = 0; this.dirty = true; this.field = 0; this.rows = []; this.hot = [null, null]; this.last = [V(), V()]; this.soon = null;
     const [sx, sy, sz, sw, sh] = world.info.screen; this.cv = mk(W, H); this.g = this.cv.getContext('2d'); this.tex = texOf(this.cv); this.screen = new THREE.Mesh(new THREE.PlaneGeometry(sw, sh), new THREE.MeshBasicMaterial({ map: this.tex, toneMapped: false })); this.screen.position.set(sx, sy, sz + .002); this.group.add(this.screen); this.keyboard(world.info.keys); this.board(world.info.jobs_at);
   }
   // ---------- keys ----------
   keyboard([x, y, z, tilt]) {
     const K = this.keys = [], add = (id, label, col, row, w, color, ink = '#23252b') => K.push({ id, label, x: (col + w / 2 - 5.5) * PX, z: (row - 2) * PY, w: w * PX - .009, d: PY - .009, color, ink, down: 0, y: 0 });
-    FN.forEach(([n, c], i) => add('F' + n, n, i * 2.2, 0, 2.2, c)); [...ROWS[0]].forEach((c, i) => add(c, c, i, 1, 1, '#fbf6ea')); add('DEL', 'DEL', 10, 1, 1, '#e2533c', '#fff'); [...ROWS[1]].forEach((c, i) => add(c, c, i + .25, 2, 1, '#fbf6ea')); [...ROWS[2]].forEach((c, i) => add(c, c, i + .5, 3, 1, '#fbf6ea')); add('ENTER', 'ENTER', 9.5, 3, 1.5, '#58b52a', '#fff'); [...ROWS[3]].forEach((c, i) => add(c, c, i + 1, 4, 1, '#fbf6ea'));
+    FN.forEach(([n, c], i) => add('F' + n, n, i * 11 / 6, 0, 11 / 6, c)); [...ROWS[0]].forEach((c, i) => add(c, c, i, 1, 1, '#fbf6ea')); add('DEL', 'DEL', 10, 1, 1, '#e2533c', '#fff'); [...ROWS[1]].forEach((c, i) => add(c, c, i + .25, 2, 1, '#fbf6ea')); [...ROWS[2]].forEach((c, i) => add(c, c, i + .5, 3, 1, '#fbf6ea')); add('ENTER', 'ENTER', 9.5, 3, 1.5, '#58b52a', '#fff'); [...ROWS[3]].forEach((c, i) => add(c, c, i + 1, 4, 1, '#fbf6ea'));
     const n = K.length, C = 8, R = Math.ceil(n / C), cw = 176, ch = 96, cv = mk(C * cw, R * ch), g = cv.getContext('2d'), pos = [], uv = [], idx = [], nor = []; g.textAlign = 'center'; g.textBaseline = 'middle'; this.top = .022;
     K.forEach((k, i) => {
       const cx = i % C * cw, cy = (i / C | 0) * ch; g.fillStyle = k.color; g.fillRect(cx, cy, cw, ch); g.fillStyle = k.ink; g.font = `800 ${k.label.length > 1 ? 40 : 62}px Archivo, sans-serif`; g.save(); g.translate(cx + cw / 2, cy + ch / 2 + 4); const asp = k.w / k.d / (cw / ch); g.scale(1 / asp, 1); g.fillText(k.label, 0, 0); g.restore();
@@ -45,7 +44,7 @@ export class Depot {
     const P = this.page, blink = Math.floor(this.t * 2.4) % 2 ? ' ' : '_';
     if (P === 'CODE' || P === 'PUBLIC') {
       if (st.busy) { this.line(this.msg || 'HOLD ON', 40, 250, 84); this.line('.'.repeat(1 + Math.floor(this.t * 3) % 12), 40, 330, 84); this.line('DEL TO GIVE UP', 40, 560, 46, DIM); }
-      else if (st.code) { this.line(st.pub ? 'YOU’RE IN A PUBLIC ROOM' : 'YOU’RE IN ROOM ' + st.code, 40, 168, 68); st.people.forEach((p, i) => { const x = 40 + (i % 2) * 440, y = 250 + (i / 2 | 0) * 74; g.fillStyle = FUR[p.id % FUR.length]; g.fillRect(x, y - 38, 40, 40); this.line(short(p.name, 14).toUpperCase(), x + 58, y, 62); }); this.line(st.pub ? 'ANYONE CAN WALK IN' : 'MATES TYPE THE SAME CODE TO GET IN', 40, 510, 46, DIM); this.line('PICK A JOB ON THE WALL. DEL LEAVES', 40, 562, 46, DIM); }
+      else if (st.code) { this.line(st.pub ? 'YOU’RE IN A PUBLIC ROOM' : 'YOU’RE IN ROOM ' + st.code, 40, 168, 68); st.people.forEach((p, i) => { const x = 40 + (i % 2) * 440, y = 250 + (i / 2 | 0) * 74; g.fillStyle = p.color; g.fillRect(x, y - 38, 40, 40); this.line(short(p.name, 14).toUpperCase(), x + 58, y, 62); }); this.line(st.pub ? 'ANYONE CAN WALK IN' : 'MATES TYPE THE SAME CODE TO GET IN', 40, 510, 46, DIM); this.line('PICK A JOB ON THE WALL. DEL LEAVES', 40, 562, 46, DIM); }
       else if (P === 'PUBLIC') { this.line('PLAY WITH STRANGERS', 40, 190, 84); this.line('PRESS ENTER', 40, 300, 84, GREEN); if (this.msg) this.line(this.msg.toUpperCase(), 40, 420, 48, HOT); this.line('UP TO ' + MAX + ' OF YOU. BE NICE', 40, 562, 46, DIM); this.spot(20, 230, 600, 110, () => this.key('ENTER')); }
       else { this.line('TYPE A ROOM CODE', 40, 160, 62); g.strokeStyle = AMBER; g.lineWidth = 5; g.strokeRect(40, 190, W - 80, 170); this.line(this.text + (this.text.length < 8 ? blink : ''), 70, 330, 170); if (this.msg) this.line(this.msg.toUpperCase(), 40, 430, 48, this.err ? HOT : AMBER); else this.line('SAME CODE, SAME ROOM. MAKE ONE UP', 40, 430, 50); this.line(this.text ? 'ENTER TO GO IN' : 'THEN HIT ENTER', 40, 510, 50, this.text ? GREEN : DIM); }
     } else if (P === 'MATES') {
@@ -53,14 +52,23 @@ export class Depot {
       L.forEach((m, i) => { const y = 236 + i * 68, on = A.mates.on.get(m.id); this.line(short(m.name || spaced(m.id), 18).toUpperCase(), 40, y, 64, on ? AMBER : DIM); if (on) { g.fillStyle = GREEN; g.fillRect(W - 210, y - 47, 170, 58); this.line('JOIN', W - 125, y - 3, 60, INK, 'center'); this.spot(20, y - 52, W - 40, 66, () => A.joinMate(m)); } else this.line(on === false ? 'NOT PLAYING' : 'CHECKING', W - 40, y, 46, DIM, 'right'); });
       this.line(this.text ? spaced(this.text.padEnd(8, '-')) : '', 40, 500, 60); if (this.msg) this.line(this.msg.toUpperCase(), W - 40, 500, 46, this.err ? HOT : GREEN, 'right');
     } else if (P === 'MY ROOM') { this.line('CLEAN YOUR ACTUAL ROOM', 40, 180, 80); this.line('JUST YOU. NOBODY ELSE EVER SEES IT', 40, 244, 48, DIM); this.line('PRESS ENTER', 40, 370, 84, GREEN); this.spot(20, 300, 600, 110, () => this.key('ENTER')); if (st.code) this.line('YOU’LL LEAVE ROOM ' + st.code, 40, 450, 48, HOT); }
+    else if (P === 'YOU') {
+      const f = this.field, rgb = A.rgb(), box = (x, y, w, h, on) => { g.strokeStyle = on ? AMBER : DIM; g.lineWidth = on ? 6 : 3; g.strokeRect(x, y, w, h); }; this.line('NAME', 40, 146, 48, f === 0 ? AMBER : DIM); box(40, 162, W - 80, 104, f === 0); this.line(this.text + (f === 0 && this.text.length < 12 ? blink : ''), 62, 246, 104, f === 0 ? AMBER : GREEN); this.spot(20, 110, W - 40, 170, () => { this.field = 0; });
+      this.line('COLOR', 40, 326, 48, f ? AMBER : DIM); rgb.forEach((v, i) => { const x = 40 + i * 150; box(x, 342, 130, 150, f === i + 1); this.line(String(v), x + 65, 470, 160, f === i + 1 && blink === ' ' ? DIM : AMBER, 'center'); this.line('RGB'[i], x + 65, 536, 44, ['#ff6a5a', '#8fe383', '#7db4ff'][i], 'center'); this.spot(x - 8, 330, 146, 214, () => { this.field = i + 1; }); });
+      this.face(760, 412, A.color()); this.line(f ? '0 TO 9 EACH. IT CHANGES RIGHT AWAY' : 'TYPE IT, THEN ENTER', 40, 574, 40, DIM); }
     else { const O = A.options(); O.forEach((o, i) => { const y = 156 + i * 62; this.line(`${i + 1} ${o.name}`, 40, y, 56, AMBER); this.line(o.value, W - 60, y, 56, GREEN, 'right'); this.spot(20, y - 46, W - 40, 60, () => this.opt(i)); }); }
-    g.shadowBlur = 0; FN.forEach(([n, c], i) => { const x = 40 + i * 178, on = n === P; if (on) { g.fillStyle = c; g.fillRect(x, 584, 168, 46); } this.line(n, x + 84, 620, 44, on ? INK : DIM, 'center'); if (!on) this.spot(x, 576, 168, 64, () => this.key('F' + n)); });
+    g.shadowBlur = 0; FN.forEach(([n, c], i) => { const x = 40 + i * 148, on = n === P; if (on) { g.fillStyle = c; g.fillRect(x, 584, 140, 46); } this.line(n, x + 70, 620, 42, on ? INK : DIM, 'center'); if (!on) this.spot(x, 580, 140, 60, () => this.key('F' + n)); });
     g.fillStyle = 'rgba(0,0,0,.13)'; for (let y = 0; y < H; y += 5) g.fillRect(0, y, W, 2); const v = g.createRadialGradient(W / 2, H / 2, H * .45, W / 2, H / 2, W * .68); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.5)'); g.fillStyle = v; g.fillRect(0, 0, W, H); this.tex.needsUpdate = true;
   }
+  face(x, y, c) { const g = this.g, o = (dx, dy, r, k, s = 1) => { g.fillStyle = k; g.beginPath(); g.ellipse(x + dx, y + dy, r * s, r, 0, 0, 7); g.fill(); }; g.shadowBlur = 0; for (const s of [-1, 1]) { o(s * 92, -8, 34, c); o(s * 92, -8, 20, '#f1dcc4'); } o(0, -20, 90, c); o(0, 14, 78, c, 1.08); for (const s of [-1, 1]) o(s * 32, -22, 38, '#f1dcc4'); o(0, 38, 48, '#f1dcc4', 1.4); for (const s of [-1, 1]) { o(s * 32, -22, 28, '#fff'); o(s * 30, -20, 17, '#141414'); o(s * 30 + 6, -27, 5, '#fff'); } g.strokeStyle = '#5a3a2a'; g.lineWidth = 5; g.beginPath(); g.arc(x, y + 26, 36, .5, Math.PI - .5); g.stroke(); g.shadowBlur = 9; }
+  name() { if (this.page === 'YOU' && this.text.trim() && this.text !== this.api.mates.me.name) this.api.rename(this.text); }
   say(m, err = false) { this.msg = m; this.err = err; this.dirty = true; if (err) sfx.bad(); }
   opt(i) { const o = this.api.options()[i]; if (o) { o.next(); this.dirty = true; } }
   key(id) {
-    const A = this.api, st = A.status(), P = this.page; this.dirty = true; if (id[0] === 'F' && id.length > 2) { this.page = id.slice(1); this.text = ''; this.msg = ''; A.mates.watching = this.page === 'MATES'; A.mates.next = 0; return; }
+    const A = this.api, st = A.status(), P = this.page; this.dirty = true; if (id[0] === 'F' && id.length > 2) { this.name(); if (id === 'FYOU' && P === 'YOU') { this.field = this.field ? 0 : 1; return; } this.page = id.slice(1); this.field = 0; this.text = id === 'FYOU' ? A.mates.me.name.toUpperCase().slice(0, 12) : ''; this.msg = ''; A.mates.watching = this.page === 'MATES'; A.mates.next = 0; return; }
+    if (P === 'YOU') { // your name, then three digits for your colour
+      const f = this.field; if (id === 'ENTER') { if (f === 0) { this.name(); this.text = A.mates.me.name.toUpperCase().slice(0, 12); } this.field = f ? 0 : 1; } else if (f === 0) { if (id === 'DEL') this.text = this.text.slice(0, -1); else if (this.text.length < 12) this.text += id; }
+      else if (id === 'DEL') this.field = Math.max(1, f - 1); else if (/^\d$/.test(id)) { A.setRgb(f - 1, +id); this.field = f % 3 + 1; } else sfx.bad(); return; }
     if (id === 'DEL') { if ((P === 'CODE' || P === 'PUBLIC') && (st.busy || (st.code && !this.text))) { A.leaveRoom(); this.msg = ''; } else this.text = this.text.slice(0, -1); this.msg = ''; return; }
     if (id === 'ENTER') { if (P === 'CODE' && !st.busy && !st.code) { const c = cleanCode(this.text); if (c.startsWith(PUBLIC)) return this.say('That one’s taken', true); c.length > 1 ? A.enter(c) : this.say('Two letters at least', true); } if (P === 'PUBLIC' && !st.busy && !st.code) A.enter(PUBLIC); if (P === 'MY ROOM') A.myRoom(); if (P === 'MATES' && this.text) { const n = this.text; this.text = ''; if (isId(n) && A.mates.add(n)) this.say('Added'); else this.say(n === A.mates.me.id ? 'That’s you' : 'Eight digits', true); A.mates.next = 0; } return; }
     if (P === 'SETUP') { if (id >= '1' && id <= '9') this.opt(+id - 1); return; } if (P === 'MATES' ? !/\d/.test(id) || this.text.length >= 8 : this.text.length >= 8) return; if (P === 'PUBLIC' || P === 'MY ROOM') { this.page = 'CODE'; this.text = ''; } if (st.code || st.busy) return; this.text += id; this.msg = '';
@@ -85,5 +93,5 @@ export class Depot {
   slap(j) { j.tap = .15; sfx.stamp(); if (!this.soon) this.api.pick(j.id); }
   // mouse version of the same thing
   click(o, d) { const R = this.rc ||= new THREE.Raycaster(); R.set(o, d); R.far = 6; this.group.updateWorldMatrix(true, true); const h = R.intersectObjects([this.screen, this.kb, ...this.jobs.flatMap(j => [j.b, j.m])])[0]; if (!h) return false; if (h.object === this.screen) this.poke(h.uv.x * W, (1 - h.uv.y) * H); else if (h.object === this.kb) { const k = this.keys.find(k => h.face.a >= k.v0 && h.face.a < k.v1); if (k) this.press(k); } else this.slap(this.jobs.find(j => j.b === h.object || j.m === h.object)); return true; }
-  dispose() { this.api.mates.watching = false; this.group.removeFromParent(); this.tex.dispose(); this.kg.dispose(); }
+  dispose() { this.name(); this.api.mates.watching = false; this.group.removeFromParent(); this.tex.dispose(); this.kg.dispose(); }
 }

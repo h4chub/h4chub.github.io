@@ -4,10 +4,19 @@ import * as THREE from '../vendor/three.module.js';
 import { speakers } from './audio.js';
 const wait = ms => new Promise(r => setTimeout(r, ms)), v = new THREE.Vector3(), iq = new THREE.Quaternion(), WANT = { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } };
 
+const HUSH = { open: 0, wide: 0, round: 0 }, ss = (a, b, x) => { x = Math.max(0, Math.min(1, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
+// Listens to a voice and says what the mouth making it looks like. How loud it is opens the jaw; where the energy sits tells an "ah" from an "ee", an "oo" or an "s".
+export function ear(ctx) {
+  const an = ctx.createAnalyser(); an.fftSize = 1024; an.smoothingTimeConstant = .1; const t = new Float32Array(1024), f = new Float32Array(512), hz = ctx.sampleRate / 1024, say = { open: 0, wide: 0, round: 0 }, band = (a, b) => { let s = 0; for (let i = Math.max(1, Math.round(a / hz)); i < b / hz && i < 512; i++) s += 10 ** (f[i] / 10); return s; };
+  const E = { an, rms: 0, top: .04, say, read(dt) {
+    an.getFloatTimeDomainData(t); let s = 0; for (const x of t) s += x * x; s = E.rms = Math.sqrt(s / 1024); E.top = Math.max(.03, s, E.top * Math.exp(-dt * .3)); const loud = Math.max(0, Math.min(1, (s - .006) / (E.top * .62))) ** .7; let open = 0, wide = 0, round = 0;
+    if (loud > .02) { an.getFloatFrequencyData(f); const lo = band(120, 460), mid = band(520, 1300), hi = band(1800, 3400), sss = band(4200, 9000), v = lo + mid + hi + 1e-12, hiss = ss(.35, .7, sss / (v + sss)); open = loud * (.3 + .7 * ss(.12, .5, mid / v)) * (1 - .72 * hiss); wide = Math.max(hiss * .7, ss(.05, .3, hi / v) * (1 - ss(.3, .6, mid / v))) * ss(.05, .3, loud); round = ss(.8, .95, lo / v) * (1 - hiss) * ss(.05, .3, loud); }
+    say.open += (Math.min(.85, open) - say.open) * Math.min(1, dt * (open > say.open ? 45 : 26)); say.wide = wide; say.round = round; return say; } }; return E; }
+
 export class Voice {
   // o: {log, changed}. changed() runs whenever the mute state or the reason for it does
   constructor(net, camera, o) {
-    this.net = net; this.o = o; this.live = false; this.asking = false; this.blocked = false; this.deaf = false; this.lines = new Map(); this.early = new Map(); this.shut = new Set(); this.show = 0; this.fade = 0; this.t = 0; this.icon = icon(); camera.add(this.icon);
+    this.net = net; this.o = o; this.live = false; this.asking = false; this.blocked = false; this.deaf = false; this.lines = new Map(); this.early = new Map(); this.shut = new Set(); this.say = HUSH; this.show = 0; this.fade = 0; this.t = 0; this.icon = icon(); camera.add(this.icon);
     net.on.call = c => this.incoming(c); net.on.who = () => this.sync(); setInterval(() => this.sync(), 3000);
   }
   // what the others hear: silence until the mic is plugged into it. The line itself never has to be set up again.
@@ -20,11 +29,11 @@ export class Voice {
     if (!navigator.mediaDevices?.getUserMedia) return this.fail('this browser has no microphone'); const got = navigator.mediaDevices.getUserMedia(WANT).then(m => { if (n !== this.n || (!this.asking && !this.late)) { m.getTracks().forEach(t => t.stop()); return true; } this.plug(m); return true; });
     try { if (!(await Promise.race([got, wait(12000)])) && this.asking && n === this.n) { this.late = true; got.catch(() => {}); this.fail('no answer to the microphone question'); } } catch (e) { if (n === this.n) this.fail(e.name + ' ' + e.message); }
   }
-  plug(m) { this.asking = this.late = false; if (!this.out) return this.fail('no sound yet'); if (m !== this.mic) { this.unplug(); this.mic = m; this.src = speakers().ctx.createMediaStreamSource(m); this.src.connect(this.tap); m.getAudioTracks()[0].addEventListener('ended', () => { if (this.mic === m && this.live) { this.o.log('mic went away'); this.mute(); } }); } m.getTracks().forEach(t => { t.enabled = true; }); this.tap.gain.value = 1; this.live = true; this.blocked = false; this.show = 1.6; this.o.log('mic on'); this.o.changed(); }
+  plug(m) { this.asking = this.late = false; if (!this.out) return this.fail('no sound yet'); if (m !== this.mic) { this.unplug(); this.mic = m; this.src = speakers().ctx.createMediaStreamSource(m); this.src.connect(this.tap); this.ear = ear(speakers().ctx); this.src.connect(this.ear.an); m.getAudioTracks()[0].addEventListener('ended', () => { if (this.mic === m && this.live) { this.o.log('mic went away'); this.mute(); } }); } m.getTracks().forEach(t => { t.enabled = true; }); this.tap.gain.value = 1; this.live = true; this.blocked = false; this.show = 1.6; this.o.log('mic on'); this.o.changed(); }
   fail(why) { this.asking = this.live = false; this.blocked = true; this.show = 3; this.o.log('mic: ' + why); this.o.changed(); }
-  // in a new room: carry on how you left it, but only if the headset has already said yes, and never live among strangers
-  async enter(open, stranger) { this.live && stranger ? this.mute() : 0; if (!open || stranger || this.live) return; const p = await navigator.permissions?.query({ name: 'microphone' }).catch(() => null); if (p?.state === 'granted' && this.net.active) this.unmute(); }
-  leave() { if (this.live || this.asking) { this.live = this.asking = false; if (this.tap) this.tap.gain.value = 0; } this.unplug(); for (const id of [...this.lines.keys()]) this.hang(id); this.early.clear(); this.shut.clear(); }
+  // walking into a room always starts you muted. again: the room fell over and put itself back together, so you carry on as you were
+  enter(again) { if (again) { if (this.back && !this.live) this.unmute(); } else if (this.live || this.asking) this.mute(); this.back = false; }
+  leave() { this.back = this.live; if (this.live || this.asking) { this.live = this.asking = false; if (this.tap) this.tap.gain.value = 0; } this.unplug(); for (const id of [...this.lines.keys()]) this.hang(id); this.early.clear(); this.shut.clear(); }
   // ---------- lines. The one with the higher number rings the one with the lower, so nobody rings each other at once ----------
   sync() {
     if (!this.net.active) { if (this.lines.size) this.leave(); return; } const me = this.net.id, who = new Map(this.net.who.filter(([i]) => i !== me).map(([i, p]) => [p, i])), P = this.net.peer, now = performance.now(); for (const [p, l] of this.lines) if (!who.has(p) || (!l.src && now - l.at > 14000)) this.hang(p);
@@ -34,13 +43,14 @@ export class Voice {
   line(p, id, c) { const l = { id, c, at: performance.now(), level: 0 }, gone = () => { if (this.lines.get(p) === l) this.hang(p); }; this.lines.set(p, l); c.on('stream', s => this.hear(l, s)); c.on('close', gone); c.on('error', gone); }
   hear(l, s) {
     if (l.src) return; const { ctx, out } = speakers(); l.el = new Audio(); l.el.muted = true; l.el.srcObject = s; l.el.play().catch(() => {}); // Chrome only lets a call into the mixer while something is "playing" it
-    l.src = ctx.createMediaStreamSource(s); l.an = ctx.createAnalyser(); l.an.fftSize = 512; l.buf = new Float32Array(512); l.g = ctx.createGain(); l.pan = new PannerNode(ctx, { panningModel: 'HRTF', distanceModel: 'inverse', refDistance: 1.2, rolloffFactor: .45, maxDistance: 40, positionZ: -1 }); l.src.connect(l.an); l.src.connect(l.g).connect(l.pan).connect(out); this.o.log('hearing player ' + (l.id + 1));
+    l.src = ctx.createMediaStreamSource(s); l.ear = ear(ctx); l.g = ctx.createGain(); l.pan = new PannerNode(ctx, { panningModel: 'HRTF', distanceModel: 'inverse', refDistance: 1.2, rolloffFactor: .45, maxDistance: 40, positionZ: -1 }); l.src.connect(l.ear.an); l.src.connect(l.g).connect(l.pan).connect(out); this.o.log('hearing player ' + (l.id + 1));
   }
   hang(p) { const l = this.lines.get(p); if (!l) return; this.lines.delete(p); for (const n of [l.src, l.g, l.pan]) n?.disconnect(); if (l.el) l.el.srcObject = null; l.c.close(); }
   hush(id) { this.shut.has(id) ? this.shut.delete(id) : this.shut.add(id); }
   // each voice comes from its monkey's mouth, and the mouth moves with it
   update(dt, players, head, hq, away) {
-    iq.copy(hq).invert(); for (const l of this.lines.values()) { if (!l.src) continue; const p = players.get(l.id), quiet = this.deaf || this.shut.has(l.id); l.g.gain.value = quiet ? 0 : 1.5; if (!p) continue; v.copy(p.hp).sub(head).applyQuaternion(iq); if (v.lengthSq() < .01) v.set(0, 0, -.1); l.pan.positionX.value = v.x; l.pan.positionY.value = v.y; l.pan.positionZ.value = v.z; l.an.getFloatTimeDomainData(l.buf); let s = 0; for (const x of l.buf) s += x * x; s = Math.sqrt(s / 512); l.level += (s - l.level) * Math.min(1, dt * (s > l.level ? 30 : 12)); p.ape.talk = quiet ? 0 : Math.min(.8, Math.max(0, l.level - .008) * 7); }
+    iq.copy(hq).invert(); for (const l of this.lines.values()) { if (!l.src) continue; const p = players.get(l.id), quiet = this.deaf || this.shut.has(l.id); l.g.gain.value = quiet ? 0 : 1.5; if (!p) continue; v.copy(p.hp).sub(head).applyQuaternion(iq); if (v.lengthSq() < .01) v.set(0, 0, -.1); l.pan.positionX.value = v.x; l.pan.positionY.value = v.y; l.pan.positionZ.value = v.z; p.ape.say = quiet ? HUSH : l.ear.read(dt); l.level = l.ear.rms; }
+    this.say = this.live && this.ear ? this.ear.read(dt) : HUSH; // your own mouth, for the mirror
     // muted in a room: the icon stays. Otherwise it only turns up for a moment when you press the button.
     this.t += dt; this.show = Math.max(0, this.show - dt); const on = !away && (this.show > 0 || (this.net.active && !this.live)); this.fade += ((on ? 1 : 0) - this.fade) * Math.min(1, dt * 14); const m = this.icon.material; this.icon.visible = this.fade > .02; m.opacity = this.fade * (this.asking ? .45 + .4 * Math.sin(this.t * 9) : .92); m.map = this.live ? this.icon.on : this.icon.off;
   }

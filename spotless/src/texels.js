@@ -38,7 +38,7 @@ export function unpack(buf, info) {
   g.uv = Float32Array.from(g.lm, v => v / 65535); g.job = new Uint8Array(n); for (let i = 0; i < n; i++) g.job[i] = g.a[i * 8 + 1]; return g; // a: material, job, gloss, glow, tint rgb
 }
 // Everything solid: the map plus an unseen box round it, so a half-open door is something to look through and not a way out
-export function solid(g, info) {
-  const B = info.bounds; if (!B) return { pos: g.pos, idx: g.idx.slice() }; const keep = g.idx.filter((_, i) => g.a[g.idx[i - i % 3] * 8 + 7]), n = g.pos.length / 3, e = .04, [x0, z0, x1, z1] = [B[0] - e, B[1] - e, B[2] + e, B[3] + e], y0 = -.04, y1 = info.ceil + (info.over || .02), pos = new Float32Array(n * 3 + 24), idx = new Uint32Array(keep.length + 36); pos.set(g.pos); idx.set(keep);
-  [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], [x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]].forEach((v, i) => pos.set(v, (n + i) * 3)); [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7].forEach((v, i) => { idx[keep.length + i] = n + v; }); return { pos, idx };
+export function solid(g, info) { // what you bump into: everything not marked see-through, a box round the outside, and any extra blocks the map asks for (behind mirrors)
+  const B = info.bounds; if (!B) return { pos: g.pos, idx: g.idx.slice() }; const keep = g.idx.filter((_, i) => g.a[g.idx[i - i % 3] * 8 + 7]), n = g.pos.length / 3, e = .04, boxes = [[B[0] - e, -.04, B[1] - e, B[2] + e, info.ceil + (info.over || .02), B[3] + e], ...(info.blocks || [])], pos = new Float32Array(n * 3 + 24 * boxes.length), idx = new Uint32Array(keep.length + 36 * boxes.length); pos.set(g.pos); idx.set(keep);
+  boxes.forEach(([x0, y0, z0, x1, y1, z1], b) => { [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], [x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]].forEach((v, i) => pos.set(v, (n + b * 8 + i) * 3)); [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7].forEach((v, i) => { idx[keep.length + b * 36 + i] = n + b * 8 + v; }); }); return { pos, idx };
 }
