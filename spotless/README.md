@@ -33,7 +33,7 @@ Swap tool hand on the sheet and A and X swap too.
 - `src/world.js` a map: one mesh, baked light, collision tree and the dirt. `src/texels.js` works out where every speck of dirt is in 3D, so tools paint in the world and wrap round corners
 - `src/maps.js` levels and room scans, `src/clumps.js` the 3D dirt pieces, `src/noise.js` noise and shared shader values
 - `src/body.js` movement, `src/ape.js` the monkey, `src/wash.js` mud, foam and water on it
-- `src/lobby.js` the computer and job board, `src/net.js` rooms (free PeerJS matchmaking, `?peer=host:port` for your own), `src/mates.js` who you know
+- `src/lobby.js` the computer and job board, `src/net.js` rooms (free PeerJS matchmaking, `?peer=host:port` for your own; a Cloudflare relay for networks that won't connect directly, see `relay/worker.js`), `src/mates.js` who you know
 - `src/tools.js` tools, jets, particles, `src/sheet.js` clipboard and nametags, `src/ui.js` tool ring, `src/tutorial.js` first-day notes
 - `art/world/` Blender scripts for the maps: `kit.py` modelling, `m_*.py` one per map, `tex.py` materials, `bake.py` light, `reach.mjs` which dirt can be reached. `art/` has the monkey, props and sounds
 

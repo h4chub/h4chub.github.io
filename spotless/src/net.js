@@ -2,8 +2,12 @@
 // passes everything along; if that one leaves, the others take the room over by themselves. Your real room is never sent anywhere.
 const PREFIX = 'spotless-room-v2-', Q = new URLSearchParams(location.search);
 export const MAX = 6, PUBLIC = 'PUBLIC';
+// RELAY hands out short-lived logins for a relay, for the friends whose wifi won't talk to each other directly. Empty, slow or down: play without it.
+const RELAY = Q.get('relay') ?? 'https://spotless-relay.hassanqtr166.workers.dev/';
 // ?peer=host:port points at your own PeerServer instead of the free public one
 const config = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }] };
+let pass = 0; export async function relay() {
+  if (!RELAY || Date.now() < pass) return; try { const j = await (await fetch(RELAY, { signal: AbortSignal.timeout(4000) })).json(); if (j.iceServers?.length) { config.iceServers = j.iceServers; pass = Date.now() + (j.ttl || 3600) * 500; } } catch {} }
 export const peerOpts = () => { const p = Q.get('peer'); if (!p) return { config }; const [host, port] = p.split(':'); return { config, host, port: +port || 443, path: '/', secure: !/^(localhost|127\.)/.test(host) }; };
 const zip = async (b, S) => new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new S('deflate-raw'))).arrayBuffer());
 export const deflate = b => zip(b, CompressionStream), inflate = b => zip(b, DecompressionStream);
@@ -20,6 +24,7 @@ export class Net {
   // code: what was typed, or PUBLIC for the first public room with a space. Resolves to the room's state as a guest, or null as its first player.
   async enter(code, note = () => { }) {
     this.close(); const me = ++this.try, stale = () => { if (me !== this.try) throw Object.assign(new Error('Cancelled'), { quiet: 1 }); };
+    await relay(); stale();
     for (let n = 1; n < 40; n++) {
       const room = code === PUBLIC ? PUBLIC + '-' + n : code; note(code === PUBLIC ? (n > 1 ? 'That one is full, trying the next' : 'Finding people') : 'Knocking on ' + room);
       for (let t = 0; t < 3; t++) {
