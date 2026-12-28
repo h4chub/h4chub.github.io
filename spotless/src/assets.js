@@ -1,7 +1,7 @@
 // Everything modelled in Blender (see /art) comes in through here.
 import * as THREE from '../vendor/three.module.js';
 import { GLTFLoader } from '../vendor/jsm/loaders/GLTFLoader.js';
-const loader = new GLTFLoader(), url = f => new URL('../assets/' + f, import.meta.url).href;
+const loader = new GLTFLoader(), url = f => FILE('assets/' + f);
 export const props = {}, THUMBS = {};
 export let GRIMP = null;
 async function loadGrimp() {

@@ -1,5 +1,19 @@
 // Runs before anything else on the page, on purpose. When Spotless is opened as an app the headset shows its loading screen
 // until the page starts VR, and it only allows that for a few seconds after the icon is tapped. So ask first, load the game after.
+// The website host lets a headset keep old files for ten minutes. version.json is always fetched fresh and says which copy of every file is current,
+// so an update is there the next time the game opens. FILE('assets/x') is that file's current address.
+(() => {
+  let ver = {}; window.FILE = p => ver[p] ? p + '?v=' + ver[p] : p;
+  const put = (tag, o, text) => { const e = Object.assign(document.createElement(tag), o); if (text) e.textContent = text; document.head.append(e); return e; };
+  const page = new Promise(r => document.readyState === 'loading' ? addEventListener('DOMContentLoaded', r, { once: true }) : r());
+  const fresh = fetch('version.json', { cache: 'no-store', signal: AbortSignal.timeout(5000) }).then(r => r.ok ? r.json() : null).catch(() => null);
+  Promise.all([fresh, page]).then(([j]) => {
+    ver = j?.files || {}; window.BOOT.version = j?.v || 'local'; window.BOOT.log('version ' + window.BOOT.version); const js = Object.keys(ver).filter(f => /^(src|vendor)\/.*\.js$/.test(f)), here = f => new URL(FILE(f), location.href).href;
+    put('script', { type: 'importmap' }, JSON.stringify({ imports: { three: here('vendor/three.module.js'), ...Object.fromEntries(js.map(f => [new URL(f, location.href).href, here(f)])) } }));
+    for (const f of js) if (!/peerjs|boot/.test(f)) put('link', { rel: 'modulepreload', href: here(f) }); put('link', { rel: 'preload', as: 'fetch', crossOrigin: 'anonymous', href: here('assets/props.glb') });
+    put('script', { src: here('vendor/peerjs.min.js') }); put('script', { type: 'module', src: here('src/start.js') });
+  });
+})();
 (() => {
   const q = new URLSearchParams(location.search), app = q.has('app') || matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches, t0 = performance.now(), lines = [];
   const seen = k => { try { return localStorage.getItem('spotless.' + k); } catch { return null; } };

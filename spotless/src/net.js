@@ -15,7 +15,7 @@ export const cleanCode = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
 export class Net {
-  constructor(on) { this.on = on; this.peers = new Map(); this.id = 0; this.role = null; this.code = ''; this.open_ = false; this.try = 0;
+  constructor(on) { this.on = on; this.peers = new Map(); this.id = 0; this.role = null; this.code = ''; this.open_ = false; this.try = 0; this.who = []; // who: [player number, matchmaking name] of everyone here, so they can ring each other for voice
     // Headsets sleep and wifi drops without a goodbye, so both sides ping and give up on silence.
     setInterval(() => { const now = Date.now(); this.send({ t: 'ping' }); if (this.role === 'guest' && now - this.heard > 9000) this.lost(); if (this.role === 'host') for (const p of [...this.peers.values()]) if (now - p.heard > 25000) p.gone(); }, 2000);
   }
@@ -38,28 +38,29 @@ export class Net {
   peerUp(id) {
     this.drop(); return new Promise((ok, no) => {
       if (!window.Peer) return no(new Error('Multiplayer did not load')); const p = this.peer = id ? new window.Peer(id, peerOpts()) : new window.Peer(peerOpts()), t = setTimeout(() => no(new Error('The matchmaking server is not answering')), 12000);
-      p.on('open', () => { clearTimeout(t); ok(p); }); p.on('error', e => { clearTimeout(t); no(e); this.onError?.(e); });
+      p.on('open', () => { clearTimeout(t); ok(p); }); p.on('error', e => { clearTimeout(t); no(e); this.onError?.(e); }); p.on('call', c => this.on.call?.(c));
       // Losing the matchmaking server mid-game is fine, players stay connected. Reconnect so new people can join.
-      p.on('disconnected', () => setTimeout(() => { if (this.peer === p && !p.destroyed && this.role === 'host') p.reconnect(); }, 3000)); });
+      p.on('disconnected', () => setTimeout(() => { if (this.peer === p && !p.destroyed && this.role) p.reconnect(); }, 3000)); });
   }
   accept(c) {
     c.on('open', () => {
       const used = new Set([0, ...[...this.peers.values()].map(p => p.id)]); let id = 1; while (used.has(id)) id++; if (id >= MAX) { c.send({ t: 'full' }); setTimeout(() => c.close(), 500); return; }
-      const p = { c, id, ready: false, heard: Date.now() }; this.peers.set(c.peer, p); c.on('data', m => { p.heard = Date.now(); this.fromGuest(p, m); }); const gone = p.gone = () => { if (this.peers.delete(c.peer)) { c.close(); this.on.left(id); this.send({ t: 'left', id }); } }; c.on('close', gone); c.on('error', gone);
-      this.on.joining(id, m => c.send(m), () => { p.ready = true; }); });
+      const p = { c, id, ready: false, heard: Date.now() }; this.peers.set(c.peer, p); c.on('data', m => { p.heard = Date.now(); this.fromGuest(p, m); }); const gone = p.gone = () => { if (this.peers.delete(c.peer)) { c.close(); this.on.left(id); this.send({ t: 'left', id }); this.tell(); } }; c.on('close', gone); c.on('error', gone);
+      this.on.joining(id, m => c.send(m), () => { p.ready = true; this.tell(); }); });
   }
-  fromGuest(p, m) { if (!m || typeof m !== 'object' || m.t === 'ping') return; m.id = p.id; if (m.to == null || m.to === 0) this.on.msg(m); for (const o of this.peers.values()) if (o !== p && o.ready && (m.to == null || m.to === o.id)) o.c.send(m); }
+  tell() { this.who = [[0, this.peer.id], ...[...this.peers.values()].filter(p => p.ready).map(p => [p.id, p.c.peer])]; this.send({ t: 'who', l: this.who }); this.on.who?.(); }
+  fromGuest(p, m) { if (!m || typeof m !== 'object' || m.t === 'ping' || m.t === 'who') return; m.id = p.id; if (m.to == null || m.to === 0) this.on.msg(m); for (const o of this.peers.values()) if (o !== p && o.ready && (m.to == null || m.to === o.id)) o.c.send(m); }
   async join(room) {
     await this.peerUp(null); return new Promise((ok, no) => {
       const fail = e => { clearTimeout(t); if (this.role) return; this.drop(); no(e); }, t = setTimeout(() => fail(new Error('Someone is in there but the connection didn’t go through')), 14000); this.onError = fail;
       const c = this.hostConn = this.peer.connect(PREFIX + room, { reliable: true });
-      c.on('data', m => { this.heard = Date.now(); if (m?.t === 'ping') return; if (m?.t === 'full') return fail(Object.assign(new Error('That room is full'), { full: 1 })); if (m?.t === 'init') { clearTimeout(t); this.role = 'guest'; this.code = room; this.id = m.you; ok(m); return; } if (this.role) this.on.msg(m); });
+      c.on('data', m => { this.heard = Date.now(); if (m?.t === 'ping') return; if (m?.t === 'full') return fail(Object.assign(new Error('That room is full'), { full: 1 })); if (m?.t === 'init') { clearTimeout(t); this.role = 'guest'; this.code = room; this.id = m.you; ok(m); return; } if (m?.t === 'who') { if (this.role && Array.isArray(m.l)) { this.who = m.l.filter(x => Number.isInteger(x?.[0]) && typeof x[1] === 'string').slice(0, MAX); this.on.who?.(); } return; } if (this.role) this.on.msg(m); });
       c.on('close', () => { if (this.role === 'guest' && this.hostConn === c) this.lost(); else if (this.hostConn === c) fail(new Error('They hung up')); }); });
   }
   // whoever was passing things along has gone. Ask for the same room again; the first to get there takes over.
   lost() { const code = this.code, id = this.id; this.drop(); this.on.lost(code, id); }
   send(m) { if (this.role === 'host') { m.id ??= 0; for (const p of this.peers.values()) if (p.ready && (m.to == null || m.to === p.id)) p.c.send(m); } else if (this.role === 'guest') this.hostConn?.send(m); }
-  drop() { const p = this.peer; this.role = null; this.peer = null; this.peers.clear(); this.hostConn = null; this.onError = null; this.code = ''; this.id = 0; p?.destroy(); }
+  drop() { const p = this.peer; this.role = null; this.peer = null; this.peers.clear(); this.who = []; this.hostConn = null; this.onError = null; this.code = ''; this.id = 0; p?.destroy(); }
   close() { this.try++; this.drop(); }
 }
 const nice = e => e.type === 'network' || e.type === 'server-error' || e.type === 'socket-error' ? new Error('No internet, or the matchmaker is down') : e;

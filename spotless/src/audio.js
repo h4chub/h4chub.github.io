@@ -1,13 +1,15 @@
 // Everything you hear is a real recording (assets/sfx, cut by art/sfx.py). Nothing is synthesised except the room echo.
-const BASE = new URL('../assets/sfx/', import.meta.url).href, bank = {}, loops = {}; let ctx, master, wet, room, tools, place = null, nextDrip = 0;
+const BASE = 'assets/sfx/', bank = {}, loops = {}; let ctx, master, wet, room, tools, place = null, nextDrip = 0;
 const gain = v => { const g = ctx.createGain(); g.gain.value = v; return g; }, clamp = v => Math.max(0, Math.min(1, v));
 export function initAudio() {
   if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; } const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
   ctx = new AC({ latencyHint: 'interactive' }); const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -9; lim.ratio.value = 14; lim.knee.value = 6; lim.attack.value = .002; lim.release.value = .12; master = gain(.9); master.connect(lim); lim.connect(ctx.destination);
   tools = gain(1); tools.connect(master); room = ctx.createConvolver(); wet = gain(0); wet.connect(room); room.connect(master); load(); setInterval(ambient, 250);
 }
+// where voices get plugged in
+export const speakers = () => ctx && { ctx, out: master };
 async function load() {
-  const j = await fetch(BASE + 'sfx.json').then(r => r.json()).catch(() => ({})); await Promise.all(Object.entries(j).map(async ([id, d]) => { const b = await Promise.all(d.files.map(f => fetch(BASE + f).then(r => r.arrayBuffer()).then(a => ctx.decodeAudioData(a)).catch(() => null))); bank[id] = { ...d, bufs: b.filter(Boolean), last: -1 }; })); if (place) space(place);
+  const j = await fetch(FILE(BASE + 'sfx.json')).then(r => r.json()).catch(() => ({})); await Promise.all(Object.entries(j).map(async ([id, d]) => { const b = await Promise.all(d.files.map(f => fetch(FILE(BASE + f)).then(r => r.arrayBuffer()).then(a => ctx.decodeAudioData(a)).catch(() => null))); bank[id] = { ...d, bufs: b.filter(Boolean), last: -1 }; })); if (place) space(place);
 }
 // one take at random, never the same twice running, always a hair different in pitch
 function play(id, o = {}) {

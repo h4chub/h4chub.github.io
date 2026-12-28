@@ -28,6 +28,6 @@ export class Tutorial {
   // the pen line under the title grows as you get there, then it gets ticked off
   draw(g, p) {
     if (!this.steps) return; const s = this.steps[Math.min(this.i, this.steps.length - 1)]; const w = p.pen(s.title, 46, 138, s.title.length > 18 ? 84 : 104); stroke(g, [[50, 168], [w * .4 + 40, 160], [w + 50, 166]], this.shown, 7, C.pen, this.i + 3);
-    g.font = print(45, 500); g.fillStyle = C.ink; wrap(g, this.pc() ? s.pc : s.vr, 50, 252, 550, 57); p.text(`${this.i + 1} of ${this.steps.length}`, 50, 590, 32, 500, C.soft); p.text(this.pc() ? 'T: next' : 'A: next', 590, 590, 32, 500, C.soft, 'right'); if (this.done) tick(g, 440, 430, 120, Math.min(1, this.done * 3), 5);
+    g.font = print(45, 500); g.fillStyle = C.ink; wrap(g, this.pc() ? s.pc : s.vr, 50, 252, 550, 57); p.text(`${this.i + 1} of ${this.steps.length}`, 50, 590, 32, 500, C.soft); p.text(this.pc() ? 'T: next' : 'Click a stick: next', 590, 590, 32, 500, C.soft, 'right'); if (this.done) tick(g, 440, 430, 120, Math.min(1, this.done * 3), 5);
   }
 }

@@ -15,7 +15,7 @@ const FX = [
   { r: .062, mud: 210, soft: 210, foam: 0, wet: 0 }, // mud
 ];
 // hit shapes in the rest pose: bone, ends, radius
-const caps = () => { const f = (v, s) => V(v[0] * s, v[1], v[2]), G = GRIMP, l = [[1, V(0, .035, .02), V(0, .035, .02), .172], [0, V(0, -.2, .05), V(0, -.39, .05), .115]]; for (const s of [1, -1]) { const o = s > 0 ? 2 : 9; l.push([o, f(G.S, s), f(G.E, s), .062], [o + 1, f(G.E, s), f(G.W, s), .055], [o + 3, f([.6, -.65, .06], s), f([.6, -.65, .06], s), .09]); } return l; };
+const caps = () => { const f = (v, s) => V(v[0] * s, v[1], v[2]), G = GRIMP, l = [[1, V(0, .035, .02), V(0, .035, .02), .172], [0, V(0, -.2, .05), V(0, -.39, .05), .115]]; for (const s of [1, -1]) { const o = s > 0 ? 2 : 16; l.push([o, f(G.S, s), f(G.E, s), .062], [o + 1, f(G.E, s), f(G.W, s), .055], [o + 3, f([.6, -.65, .06], s), f([.6, -.65, .06], s), .09]); } return l; };
 let CAPS = null;
 
 export class Wash {
@@ -65,7 +65,7 @@ export class Wash {
   ray(o, dir, reach, fat, only = 0) {
     CAPS ??= caps(); let best = null; const B = this.ape.body.bones;
     for (const [i, A, E, r0] of CAPS) {
-      if (only && (only > 0 ? i < 3 || i > 8 : i < 10)) continue; const r = r0 + fat, m = B[i].matrix; a.copy(A).applyMatrix4(m); b.copy(E).applyMatrix4(m);
+      if (only && (only > 0 ? i < 3 || i > 15 : i < 17)) continue; const r = r0 + fat, m = B[i].matrix; a.copy(A).applyMatrix4(m); b.copy(E).applyMatrix4(m);
       // closest approach between the ray and the bone's segment
       const u = c.copy(b).sub(a), len = u.length(); let s = 0; if (len > 1e-4) { u.divideScalar(len); const k = u.dot(dir); d.copy(o).sub(a); const den = 1 - k * k, e = d.dot(u), g = d.dot(dir); s = den < 1e-4 ? e : (e - k * g) / den; s = Math.max(0, Math.min(len, s)); }
       const x = a.addScaledVector(u, s), t = d.copy(x).sub(o).dot(dir); if (t < 0) continue; const y = c.copy(o).addScaledVector(dir, t), off = y.distanceTo(x); if (off > r) continue; const th = Math.max(.02, t - Math.sqrt(Math.max(0, r0 * r0 - off * off))); if (th > reach || (best && th > best.t)) continue;

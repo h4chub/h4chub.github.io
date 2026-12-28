@@ -57,6 +57,9 @@ const F = V(0, 0, -1), S = V(), W = V(), D = V(), E = V(), P = V(), T = V(), X =
 const carry = (m, a, p, q, s = ONE) => m.compose(p, q, s).multiply(B.makeTranslation(-a.x, -a.y, -a.z));
 const basis = (x, y) => { X.crossVectors(x, y).normalize(); return A.makeBasis(x, y, X); };
 
+// how far each finger is bent, index to pinky and then the thumb. 0 is straight, 1 is a fist
+const FIST = [1, 1, 1, 1, 1], OPEN = [.1, .13, .17, .22, .12], LOOSE = [.26, .32, .38, .44, .3];
+
 export class Ape {
   constructor(id, self) {
     this.self = self; this.id = id; this.shine = { value: 0 }; this.gasp = 0; this.root = new THREE.Group(); const G = GRIMP, color = FUR[id % FUR.length]; this.body = skinned(G.parts.body, G.bones, color, self, this.shine); this.root.add(this.body); this.head = new THREE.Group(); this.jaw = new THREE.Group(); this.root.add(this.head);
@@ -66,7 +69,7 @@ export class Ape {
     }
     this.k = { S: V(...G.S), E: V(...G.E), W: V(...G.W), d: V(...G.d) }; const R = G.RH, rot = M4().set(R[0][0], R[0][1], R[0][2], 0, R[1][0], R[1][1], R[1][2], 0, R[2][0], R[2][1], R[2][2], 0, 0, 0, 0, 1);
     this.side = [-1, 1].map(s => { const f = v => V(v.x * s, v.y, v.z), d = f(this.k.d), pole = V(0, 0, 1), r = rot.clone(); if (s < 0) { const e = r.elements; e[4] *= -1; e[8] *= -1; e[1] *= -1; e[2] *= -1; } // mirror the rest hand
-      const o = { s, S: f(this.k.S), E: f(this.k.E), W: f(this.k.W), d, inv: basis(d, pole).clone().invert(), hr: Q().setFromRotationMatrix(r).invert(), grip: 0 }; const L = (x, y, z) => V(x * s, y, z - .042).multiplyScalar(G.HS).applyMatrix4(r).add(o.W); o.kn = L(0, 0, G.kn); o.md = L(0, 0, G.mid); o.th = L(...G.th); o.ax = V(1, 0, 0).applyMatrix4(r); o.b = s > 0 ? 2 : 9; return o; });
+      const o = { s, S: f(this.k.S), E: f(this.k.E), W: f(this.k.W), d, inv: basis(d, pole).clone().invert(), hr: Q().setFromRotationMatrix(r).invert() }; const L = (x, y, z) => V(x * s, y, z - .042).multiplyScalar(G.HS).applyMatrix4(r).add(o.W); o.kn = L(0, 0, G.kn); o.md = L(0, 0, G.mid); o.th = L(...G.th); o.t2 = L(...G.th2); o.tip = L(-.0435, -.004, G.kn - .068); o.tl = V(0, -.012, -.118); o.ax = V(1, 0, 0).applyMatrix4(r); o.b = s > 0 ? 2 : 16; o.curl = [...LOOSE]; return o; });
     this.yaw = null; this.open = 0; this.mood = 0; this.t = Math.random() * 9; this.blinkAt = 1; this.gaze = V(); this.gazeTo = V(); this.sw = V(); this.sv = V(); this.lastP = null; this.hp = V();
   }
   // turned on for players only; the monkeys in the menu backdrop stay clean
@@ -78,11 +81,11 @@ export class Ape {
     this.t += dt; this.gasp = Math.max(0, this.gasp - dt); this.shine.value = Math.max(0, this.shine.value - dt * .55); const v = T.set(0, 0, 0); if (this.lastP) v.subVectors(hp, this.lastP).divideScalar(Math.max(dt, 1e-3)); (this.lastP ??= V()).copy(hp); if (v.length() > 12) v.set(0, 0, 0);
     this.spd = (this.spd || 0) + (v.length() - (this.spd || 0)) * Math.min(1, dt * 8); this.fall = (this.fall || 0) + (v.y - (this.fall || 0)) * Math.min(1, dt * 10);
     const ax = -v.x * .055 - this.sw.x, az = -v.z * .055 - this.sw.z; this.sv.x += ax * 90 * dt; this.sv.z += az * 90 * dt; this.sv.multiplyScalar(Math.exp(-dt * 5.5)); this.sw.addScaledVector(this.sv, dt); this.sw.clampLength(0, .5);
-    if (!this.eyes) return; const scream = 0, want = Math.max(scream, this.gasp > 0 ? .75 + .2 * Math.sin(this.t * 24) : 0, this.shine.value > 0 ? .5 : 0, busy ? .28 + .16 * Math.sin(this.t * 9) : 0, this.mood); this.open += (want - this.open) * Math.min(1, dt * 12); this.jaw.rotation.x = -this.open * .62;
+    if (!this.eyes) return; const scream = 0, want = Math.max(scream, this.gasp > 0 ? .75 + .2 * Math.sin(this.t * 24) : 0, this.shine.value > 0 ? .5 : 0, busy ? .28 + .16 * Math.sin(this.t * 9) : 0, this.mood, this.talk || 0); this.open += (want - this.open) * Math.min(1, dt * (this.talk ? 30 : 12)); this.jaw.rotation.x = -this.open * .62;
     if (this.t > this.blinkAt) { this.blink = .16; this.blinkAt = this.t + 1.4 + Math.random() * 3.2; } this.blink = Math.max(0, (this.blink || 0) - dt); if (Math.random() < dt * .9) this.gazeTo.set((Math.random() - .5) * .7, (Math.random() - .5) * .4, 0); this.gaze.lerp(this.gazeTo, Math.min(1, dt * 16));
     const shut = Math.max(this.gasp > 0 ? .95 : 0, Math.sin(Math.min(1, this.blink / .16) * Math.PI)); for (const e of this.eyes) { e.p.rotation.set(this.gaze.y, this.gaze.x + e.s * .09, 0); e.p.scale.setScalar(1 - .22 * scream); e.g.scale.setScalar(GRIMP.er / .0285 * (1 + .1 * scream)); e.l.rotation.set(1.02 - scream * .5 - shut * 1.35 - (busy && !scream ? .3 : 0), 0, e.s * -.12); }
   }
-  // hands: [left, right] each {p, q, fist} or null to hang loose
+  // hands: [left, right] each {p, q, fist or curl: [index, middle, ring, pinky, thumb]} or null to hang loose
   pose(hp, hq, hands, dt, busy) {
     this.live(hp, dt, busy); eul.setFromQuaternion(hq); const y = eul.y; if (this.yaw === null) this.yaw = y; let d = Math.atan2(Math.sin(y - this.yaw), Math.cos(y - this.yaw)); if (Math.abs(d) > .45) this.yaw += d - Math.sign(d) * .45; this.yaw += d * Math.min(1, dt * 5); Yq.setFromAxisAngle(UP, this.yaw);
     const H = this.body.bones, set = (i, m) => { H[i].matrix.copy(m); H[i].matrixWorldNeedsUpdate = true; }, m = this.m ??= M4(), neck = this.neck ??= V(0, -.09, .066);
@@ -95,8 +98,11 @@ export class Ape {
       const bone = (from, to, rest, out) => { const u = X.subVectors(to, from).normalize().clone(), po = P.clone().addScaledVector(u, -P.dot(u)).normalize(); out.setFromRotationMatrix(basis(u, po).multiply(a.inv)); return out; };
       bone(S, E, a.S, q1); set(a.b, carry(m, a.S, S, q1)); bone(E, W, a.E, q2); set(a.b + 1, carry(m, a.E, E, q2)); q3.copy(hqq).multiply(a.hr);
       const rel = q2.clone().invert().multiply(q3), dot = rel.x * a.d.x + rel.y * a.d.y + rel.z * a.d.z, tw = Q().set(a.d.x * dot, a.d.y * dot, a.d.z * dot, rel.w); if (tw.lengthSq() < 1e-6) tw.identity(); else tw.normalize(); if (tw.w < 0) tw.set(-tw.x, -tw.y, -tw.z, -tw.w); set(a.b + 2, carry(m, a.W, W, q2.clone().multiply(Q().slerp(tw, .6))));
-      const hm = carry(m, a.W, W, q3).clone(); set(a.b + 3, hm); a.grip += ((h?.fist ? 1 : h ? .1 : .3) - a.grip) * Math.min(1, dt * 16); const g = a.grip, about = (p, ang, axis = a.ax) => M4().makeTranslation(p.x, p.y, p.z).multiply(M4().makeRotationAxis(axis, ang)).multiply(M4().makeTranslation(-p.x, -p.y, -p.z));
-      const f1 = hm.clone().multiply(about(a.kn, -1.35 * g)); set(a.b + 4, f1); set(a.b + 5, f1.clone().multiply(about(a.md, -1.75 * g))); set(a.b + 6, hm.clone().multiply(about(a.th, .75 * g * a.s, a.d)).multiply(about(a.th, -.55 * g)));
+      const hm = carry(m, a.W, W, q3).clone(); set(a.b + 3, hm); const want = h?.curl || (h ? h.fist ? FIST : OPEN : LOOSE), c = a.curl, kk = Math.min(1, dt * 24); for (let i = 0; i < 5; i++) c[i] += (want[i] - c[i]) * kk;
+      const about = (p, ang, axis = a.ax) => M4().makeTranslation(p.x, p.y, p.z).multiply(M4().makeRotationAxis(axis, ang)).multiply(M4().makeTranslation(-p.x, -p.y, -p.z));
+      for (let i = 0; i < 4; i++) { const f1 = hm.clone().multiply(about(a.kn, -1.35 * c[i])); set(a.b + 4 + i * 2, f1); set(a.b + 5 + i * 2, f1.multiply(about(a.md, -1.75 * c[i]))); }
+      const t1 = hm.clone().multiply(about(a.th, -.95 * c[4] * a.s, a.d)).multiply(about(a.th, -.12 * c[4])); set(a.b + 12, t1); set(a.b + 13, t1.multiply(about(a.t2, -.42 * c[4])));
+      a.tl.copy(a.tip).applyMatrix4(H[a.b + 5].matrix).sub(hpq).applyQuaternion(q1.copy(hqq).invert()); // where the index fingertip is, seen from the controller
     }
     if (this.self) this.hands = true; for (const o of [this.body, this.face]) if (o) for (const b of o.bones) b.matrixWorld.copy(b.matrix);
   }

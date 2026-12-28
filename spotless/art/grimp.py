@@ -19,13 +19,13 @@ S = A(.112, -.2, .06); ang = math.radians(48); d = A(math.sin(ang), -math.cos(an
 Ry = A(math.cos(ang), math.sin(ang), 0); Rz = -d; Rx = np.cross(Ry, Rz); RH = np.stack([Rx, Ry, Rz], 1) # hand local -> rest, right side
 hand_local = lambda p: ((p - W) @ RH) / HS + A(0, 0, .042)
 KN, MID = -.07, -.112 # knuckle and middle joint, hand local z
-FI = [(-.031, .05), (-.0105, .062), (.0105, .06), (.031, .046)]; TH = [(-.026, -.004, -.004), (-.055, -.009, -.036), (-.07, -.012, -.066)]
+FI = [(-.0325, .057), (-.0108, .067), (.0108, .064), (.0325, .051)]; TH = [(-.026, -.004, -.004), (-.055, -.009, -.036), (-.07, -.012, -.066)]
 def sd_hand(h, thumb_only=False):
     t = U(cone(h, TH[0], TH[1], .0175, .0145), cone(h, TH[1], TH[2], .0145, .0128), .008)
     if thumb_only: return t
     s = rbox(h, (0, 0, -.038), (.0415, .0145, .037), .0135); s = U(s, ell(h, (-.02, -.009, -.02), (.021, .013, .027)), .012); s = U(s, ell(h, (.024, -.008, -.022), (.017, .012, .028)), .012); s = U(s, cone(h, (0, 0, .045), (0, 0, -.01), .022, .025), .02); f = None
-    for x, l in FI:
-        a, b, c = (x, .001, KN + .006), (x * 1.13, .0025, KN - l * .52), (x * 1.22, -.0035, KN - l); g = U(cone(h, a, b, .0125, .0116), cone(h, b, c, .0116, .0112), .006); g = U(g, ell(h, (c[0], c[1] - .0008, c[2]), (.0122, .0112, .0135)), .006); g = U(g, ell(h, (x, .007, KN), (.0125, .009, .013)), .008); f = g if f is None else U(f, g, .0035)
+    for x, l in FI: # four separate fingers, fanned a little so each can move on its own
+        a, b, c = (x, .001, KN + .006), (x * 1.17, .0025, KN - l * .52), (x * 1.34, -.0025, KN - l); g = U(cone(h, a, b, .0108, .0099), cone(h, b, c, .0099, .0095), .005); g = U(g, ell(h, (c[0], c[1] - .0006, c[2]), (.0104, .0098, .012)), .005); g = U(g, ell(h, (x, .006, KN), (.0108, .009, .012)), .006); f = g if f is None else U(f, g, .0012)
     return U(U(s, f, .012), t, .014)
 def sd_torso(p):
     s = ell(p, (0, -.222, .058), (.118, .08, .078)); s = U(s, ell(p, (0, -.325, .052), (.097, .1, .085)), .06); s = U(s, ell(p, (0, -.415, .058), (.083, .07, .075)), .06); s = U(s, ell(p, (.047, -.212, -.004), (.052, .036, .03)), .03); s = U(s, cone(p, (0, -.12, .07), (.095, -.175, .066), .043, .047), .04); return U(s, cone(p, (0, -.06, .066), (0, -.17, .064), .062, .066), .035)
@@ -95,20 +95,21 @@ def head_look(p, n, fur, a, b, c, ao):
     f = np.minimum(np.linalg.norm((q[:, :2] - A(.047, .028)) / A(1, 1.02), axis=1) - .05, (np.sqrt((q[:, 0] / .093) ** 2 + ((q[:, 1] + .058) / .062) ** 2) - 1) * .066); face = ss(.006, -.006, f + (a - .5) * .016 + (b - .5) * .014) * ss(.03, .0, q[:, 2] - .012); skin = np.maximum(face, inear); my = q[:, 1] - mouthY(q[:, 0]); lip = np.exp(-(my / .0065) ** 2) * ss(.074, .06, q[:, 0]) * (q[:, 2] < -.03); inside = (sd_head(p, True) < -.0035) * (q[:, 0] < .075) * (q[:, 2] < -.02)
     wr = np.sin((q[:, 1] - .3 * q[:, 0] ** 2 * 8) * 520) * ss(.0, .02, q[:, 1] - .062) * face; sk = .86 + .1 * c + .02 * a - .17 * lip + .02 * wr - .1 * np.exp(-((np.linalg.norm(q - EYE, axis=1) - ER - .004) / .006) ** 2); col = fur * (1 - skin) + sk * skin; nose = ss(.0, -.004, ell(q, (0, -.012, -.117), (.03, .019, .02))); col = col * ao ** .85; dark = np.maximum(inside * .97, .5 * nose * face); return col, 1 - skin, dark
 # ---------- weights ----------
-BONES = ['torso', 'head'] + [s + b for s in 'RL' for b in ('up', 'lo', 'tw', 'hand', 'f1', 'f2', 'th')]
+BONES = ['torso', 'head'] + [s + b for s in 'RL' for b in ('up', 'lo', 'tw', 'hand', 'i1', 'i2', 'm1', 'm2', 'r1', 'r2', 'p1', 'p2', 't1', 't2')]
 def body_weights(p):
-    q = sym(p); w = np.zeros((len(p), len(BONES)), F); T, AR = sd_torso(q), sd_arm(q); arm = ss(-.05, .035, T - AR); t = (q - S) @ d; h = hand_local(q); lo = ss(L1 - .05, L1 + .05, t); tw = ss(L1 + .05, L1 + L2 - .045, t); ha = ss(.062, .03, h[:, 2]); f1 = ss(KN + .012, KN - .012, h[:, 2]); f2 = ss(MID + .012, MID - .012, h[:, 2]); body4 = sd_hand(h, True); isth = ss(.006, -.004, body4) * ss(-.03, -.045, h[:, 0]) * ha; f1 = f1 * (1 - isth); f2 = f2 * (1 - isth); L = (p[:, 0] < 0).astype(int) * 7; r = np.arange(len(p))
-    w[r, 0] = 1 - arm; hd = ss(-.15, -.07, p[:, 1]) * (1 - arm); w[r, 1] = w[r, 0] * hd; w[r, 0] *= 1 - hd
-    for k, v in enumerate((arm * (1 - lo), arm * lo * (1 - tw), arm * lo * tw * (1 - ha), arm * lo * ha * (1 - isth) * (1 - f1), arm * lo * ha * f1 * (1 - f2) * (1 - isth), arm * lo * ha * f1 * f2 * (1 - isth), arm * lo * ha * isth)): w[r, 2 + k + L] = v
+    q = sym(p); w = np.zeros((len(p), len(BONES)), F); T, AR = sd_torso(q), sd_arm(q); arm = ss(-.05, .035, T - AR); t = (q - S) @ d; h = hand_local(q); lo = ss(L1 - .05, L1 + .05, t); tw = ss(L1 + .05, L1 + L2 - .045, t); ha = ss(.062, .03, h[:, 2]); f1 = ss(KN + .012, KN - .012, h[:, 2]); f2 = ss(MID + .012, MID - .012, h[:, 2]); body4 = sd_hand(h, True); isth = ss(.006, -.004, body4) * ss(-.03, -.045, h[:, 0]) * ha * ss(KN - .012, KN + .004, h[:, 2]); near = np.stack([cone(h, (x, .001, KN + .006), (x * 1.34, -.0025, KN - l), .0108, .0095) for x, l in FI], 1).argmin(1); f1 = f1 * (1 - isth); f2 = f2 * (1 - isth); L = (p[:, 0] < 0).astype(int) * 14; r = np.arange(len(p)); t2 = ss(TH[1][2] + .009, TH[1][2] - .009, h[:, 2])
+    w[r, 0] = 1 - arm; hd = ss(-.15, -.07, p[:, 1]) * (1 - arm); w[r, 1] = w[r, 0] * hd; w[r, 0] *= 1 - hd; hh = arm * lo * ha
+    for k, v in enumerate((arm * (1 - lo), arm * lo * (1 - tw), arm * lo * tw * (1 - ha), hh * (1 - isth) * (1 - f1))): w[r, 2 + k + L] = v
+    w[r, 6 + near * 2 + L] = hh * f1 * (1 - f2) * (1 - isth); w[r, 7 + near * 2 + L] = hh * f1 * f2 * (1 - isth); w[r, 14 + L] = hh * isth * (1 - t2); w[r, 15 + L] = hh * isth * t2
     return w
 def head_weights(p):
     q = sym(p); sp = .0035 + np.maximum(0, q[:, 0] - .05) * 1.5; j = ss(sp, -sp, q[:, 1] - mouthY(np.minimum(q[:, 0], .07))) * ss(.055, -.015, q[:, 2]) * ss(-.15, -.115, q[:, 1]); return np.stack([1 - j, j], 1)
 # ---------- go ----------
-bpy.ops.wm.read_factory_settings(use_empty=True); blob = bytearray(); meta = dict(parts={}, bones=BONES, S=S.tolist(), E=E.tolist(), W=W.tolist(), d=d.tolist(), RH=RH.tolist(), HS=HS, wrist=.042 * HS, kn=KN, mid=MID, th=TH[0], eye=EYE.tolist(), er=ER, jaw=JP.tolist())
+bpy.ops.wm.read_factory_settings(use_empty=True); blob = bytearray(); meta = dict(parts={}, bones=BONES, S=S.tolist(), E=E.tolist(), W=W.tolist(), d=d.tolist(), RH=RH.tolist(), HS=HS, wrist=.042 * HS, kn=KN, mid=MID, th=TH[0], th2=TH[1], eye=EYE.tolist(), er=ER, jaw=JP.tolist())
 def put(a): 
     while len(blob) % 4: blob.append(0)
     o = len(blob); blob.extend(a.tobytes()); return [o, int(a.size)]
-for name, sd, lo, hi, h, tris, fl, lk, wf in (('body', sd_body, (-.77, -.8, -.15), (.77, -.03, .2), .0034, 7600, body_flow, body_look, body_weights), ('head', sd_head, (-.2, -.17, -.16), (.2, .26, .2), .0019, 6800, head_flow, head_look, head_weights)):
+for name, sd, lo, hi, h, tris, fl, lk, wf in (('body', sd_body, (-.77, -.8, -.15), (.77, -.03, .2), .003, 9000, body_flow, body_look, body_weights), ('head', sd_head, (-.2, -.17, -.16), (.2, .26, .2), .0019, 6800, head_flow, head_look, head_weights)):
     v, f = mesh(sd, lo, hi, h); lab, _ = ndimage.label(np.ones(1)); pos, uv, idx = reduce_unwrap(name, v, f, tris); nrm = grad(sd, pos, .0015).astype(F); fn = np.cross(pos[idx[:, 1]] - pos[idx[:, 0]], pos[idx[:, 2]] - pos[idx[:, 0]])
     if ((fn * nrm[idx[:, 0]]).sum(1) < 0).mean() > .5: idx = idx[:, ::-1].copy()
     w = wf(pos); o = np.argsort(-w, 1)[:, :4]; o = np.pad(o, ((0, 0), (0, 4 - o.shape[1]))); ww = np.take_along_axis(w, o, 1); ww[:, min(4, w.shape[1]):] = 0; ww /= ww.sum(1, keepdims=True); paint(name, pos, uv, idx, sd, fl, lk)
