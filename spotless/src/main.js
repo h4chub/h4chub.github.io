@@ -5,7 +5,7 @@ import { materials } from './world.js';
 import { TOOLS, TICK, toolIndex, toolModel, setHead, restHead, Jet, Particles } from './tools.js';
 import { Wheel } from './ui.js';
 import { Clipboard, Page, C, print, wrap, tick, loop, scribble, tally, engrave, stamp, nametag } from './sheet.js';
-import { Mates, cleanName, isId, spaced } from './mates.js';
+import { Mates, cleanName, isId, spaced, short } from './mates.js';
 import { initAudio, voice, sfx, space, turnStroke } from './audio.js';
 import { Net, deflate, inflate, MAX } from './net.js';
 import { Tutorial } from './tutorial.js';
@@ -219,7 +219,7 @@ function options(p, y) {
 }
 function people(p, y) { // everyone in the room, with a way to keep them
   let x = 72; const tot = S.score + [...S.players.values()].reduce((a, q) => a + (q.score || 0), 0) || 1, all = [[net.id, S.score, me?.wash], ...[...S.players.values()].map(q => [q.id, q.score || 0, q.ape.wash])], w = all.length > 4 ? 150 : 226;
-  for (const [id, sc, ws] of all) { const Q = S.players.get(id), mid = Q?.mid, mate = mid && mates.has(mid), wants = S.asked.has(id); if (Q && !mate) p.spot('c' + id, x - 8, y + 18, w - 8, 66, () => matey(id), { now: 1, off: S.sent.has(id) && !wants }); p.pen(`${id === net.id ? 'You' : nameOf(id)}`, x, y + 6, w < 200 ? 40 : 54, { color: PINK[id % 6], rot: 0 }); p.text(inMap() ? `${Math.round(sc / tot * 100)}%, ${ws?.clean ? 'clean' : 'filthy'}` : '', x + 2, y + 42, w < 200 ? 20 : 25, 500); if (Q) p.text(mate ? 'Mate' : wants ? 'Wants to be mates' : S.sent.has(id) ? 'Asked them' : '+ Be mates', x + 2, y + 74, w < 200 ? 20 : 25, mate ? 500 : 800, wants ? C.red : C.ink); if (Q) { p.spot('v' + id, x - 8, y - 42, w - 8, 58, () => { vc.hush(id); menu.dirty = true; sfx.scratch(); }, { now: 1 }); if (vc.shut.has(id)) p.text('Muted', x + 2, y + 104, w < 200 ? 20 : 25, 800, C.red); } x += w; } }
+  for (const [id, sc, ws] of all) { const Q = S.players.get(id), mid = Q?.mid, mate = mid && mates.has(mid), wants = S.asked.has(id); if (Q && !mate) p.spot('c' + id, x - 8, y + 18, w - 8, 66, () => matey(id), { now: 1, off: S.sent.has(id) && !wants }); p.pen(short(id === net.id ? 'You' : nameOf(id), w < 200 ? 8 : 9), x, y + 6, w < 200 ? 40 : 54, { color: PINK[id % 6], rot: 0 }); p.text(inMap() ? `${Math.round(sc / tot * 100)}%, ${ws?.clean ? 'clean' : 'filthy'}` : '', x + 2, y + 42, w < 200 ? 20 : 25, 500); if (Q) p.text(mate ? 'Mate' : wants ? 'Wants to be mates' : S.sent.has(id) ? 'Asked them' : '+ Be mates', x + 2, y + 74, w < 200 ? 20 : 25, mate ? 500 : 800, wants ? C.red : C.ink); if (Q) { p.spot('v' + id, x - 8, y - 42, w - 8, 58, () => { vc.hush(id); menu.dirty = true; sfx.scratch(); }, { now: 1 }); if (vc.shut.has(id)) p.text('Muted', x + 2, y + 104, w < 200 ? 20 : 25, 800, C.red); } x += w; } }
 function drawSheet(g, p) {
   const r = menuRoute; if (!S.level && r !== 'scan') return;
   if (r === 'depot') {
@@ -363,7 +363,7 @@ const net = new Net({
   lost(code, id) { dropPlayers(); syncing = null; if (S.depot) S.depot.dirty = true; if (!S.level) return; say('Hang on, sorting the room out'); setTimeout(() => { if (!net.active) joinRoom(code, true); }, 500 + id * 700); },
 });
 // ---------- talking ----------
-const vc = new Voice(net, camera, { log: m => BOOT.log(m), changed: () => { if (vc.blocked && !S.micTold) { S.micTold = true; say('Mic’s blocked. Open the Spotless site in the headset’s browser and tap Allow the mic'); } if (S.depot) S.depot.dirty = true; if (menu.open) menu.dirty = true; } }); vc.deaf = !!store.get('deaf', 0);
+const vc = new Voice(net, camera, { log: m => BOOT.log(m), changed: () => { if (vc.blocked && !S.micTold) { S.micTold = true; say(APP ? 'Mic’s blocked. Get the newest Spotless app, then say yes when it asks' : 'Mic’s blocked. Allow it in the site settings, by the address bar'); } if (S.depot) S.depot.dirty = true; if (menu.open) menu.dirty = true; } }); vc.deaf = !!store.get('deaf', 0);
 function mic() { const was = vc.live || vc.asking; vc.toggle(); store.set('mic', was ? 0 : 1); buzz(toolCtrl(), .5, 40); }
 function onMsg(m) {
   if (m.t === 'p') { const p = addPlayer(m.id); if (m.n && m.n !== p.raw) named(p, m.n); p.goal = m; p.score = m.s; return; } if (m.t === 'left') return dropPlayer(m.id);
@@ -458,7 +458,7 @@ function step(dt, now, frame) {
       const L = S.level, w = L.world; if (!S.results && L.progress() > .985) for (let j = 1; j <= w.names.length; j++) if (!w.done[j] && w.frac(j) < .16) complete(j, true); if (!S.results && !L.remaining() && L.debris.every(d => d.state)) finishLevel(); }
   } else if (S.mode === 'over') { S.overT += dt; if (S.overT > 2.6) { S.mode = 'pause'; openMenu('results'); } }
   if (S.depot && !loader.busy) { const ok = S.mode === 'lobby'; S.depot.update(dt, [0, 1].map(i => ok && RAW[i].on ? { tip: TIP[i], palm: HV[i] } : null), (i, k, ms) => buzz(byHand(sideOf(i)), k, ms)); } if (S.level) { S.level.clumps?.update(dt, popped); litter(dt); S.level.world.update(dt); }
-  if (pressed('mic') && S.mode !== 'landing' && !loader.busy) mic(); S.vision = Math.max(0, S.vision - dt); env.uVision.value = Math.min(1, S.vision * 1.5); env.uOnly.value = S.only && S.level ? S.level.world.names.indexOf(S.only) + 1 : 0; wheel.update(dt); paperwork(dt); drawMe(dt); netFrame(dt); vc.update(dt, S.players, head, hq, loader.busy || S.mode === 'landing');
+  if (pressed('mic') && S.mode !== 'landing' && !loader.busy) mic(); S.vision = Math.max(0, S.vision - dt); env.uVision.value = Math.min(1, S.vision * 1.5); env.uOnly.value = S.only && S.level ? S.level.world.names.indexOf(S.only) + 1 : 0; wheel.update(dt); paperwork(dt); drawMe(dt); netFrame(dt); vc.update(dt, S.players, head, hq, loader.busy || menu.open || S.mode === 'landing');
   parts.u.h.value = renderer.xr.isPresenting ? renderer.xr.getBaseLayer?.()?.framebufferHeight || 1760 : renderer.domElement.height; parts.update(dt); mouse.click = false; S.fr = (S.fr || 0) + 1; if (!S.noRender) renderer.render(scene, camera);
 }
 

@@ -22,6 +22,8 @@
   const B = window.BOOT = { app, log, BASE, SCAN, mode: null,
     // the first session to arrive, whenever that is
     session: () => new Promise(r => { if (session && !taken) { taken = true; r(session); } else waiting.push(r); }) };
+  // the app starts the page with your Meta username on the end. It is read here and taken off the address again. A sign-in that has changed wins over the last one
+  const me = /[#&]me=([^&]+)/.exec(location.hash); if (me) { try { localStorage.setItem('spotless.meta', JSON.stringify(decodeURIComponent(me[1]).slice(0, 40))); history.replaceState(null, '', location.pathname + location.search); } catch {} } log('username ' + (me ? 'came from the headset' : seen('meta') ? 'remembered' : 'not available'));
   addEventListener('error', e => log('error: ' + (e.message || 'could not load ' + (e.target?.src || e.target?.href || '?'))), true); addEventListener('unhandledrejection', e => log('error: ' + (e.reason?.message || e.reason))); if (!app) return;
   async function ask(why) {
     if (session || busy || !navigator.xr) return; busy = true;

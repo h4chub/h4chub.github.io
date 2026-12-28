@@ -4,13 +4,14 @@
 import { peerOpts } from './net.js';
 const PREFIX = 'spotless-mate-v1-', NAMES = ['Grout', 'Suds', 'Mildew', 'Scrubs', 'Bleach', 'Mopsy', 'Plunger', 'Rinse', 'Smudge', 'Dribble', 'Crumbs', 'Bucket'];
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem('spotless.' + k)) ?? d; } catch { return d; } }, save = (k, v) => { try { localStorage.setItem('spotless.' + k, JSON.stringify(v)); } catch {} };
-export const cleanName = s => String(s ?? '').replace(/[^\p{L}\p{N} ]/gu, '').trim().slice(0, 10), isId = s => /^\d{8}$/.test(s);
+export const cleanName = s => String(s ?? '').replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0, 20), isId = s => /^\d{8}$/.test(s);
+export const short = (s, n) => s.length > n ? s.slice(0, n - 1) + '…' : s;
 export const spaced = id => id.slice(0, 4) + ' ' + id.slice(4), peerOf = id => PREFIX + id;
 
 export class Mates {
   constructor(net, changed) {
     this.net = net; this.changed = changed; this.list = load('mates', []).filter(m => isId(m?.id)).map(m => ({ id: m.id, name: cleanName(m.name) })); this.on = new Map(); this.watching = false; this.beacon = null; this.asker = null;
-    this.me = load('me', null); if (!isId(this.me?.id)) { const r = crypto.getRandomValues(new Uint32Array(2)); this.me = { id: String(10000000 + r[0] % 90000000), name: NAMES[r[1] % NAMES.length] }; save('me', this.me); }
+    this.me = load('me', null); if (!isId(this.me?.id)) { const r = crypto.getRandomValues(new Uint32Array(2)); this.me = { id: String(10000000 + r[0] % 90000000), name: NAMES[r[1] % NAMES.length] }; save('me', this.me); } const meta = cleanName(load('meta', '')); if (meta && meta !== this.me.name) { this.me.name = meta; save('me', this.me); } // the headset's own username beats the made-up one
     setInterval(() => this.tick(), 1000);
   }
   rename(n) { this.me.name = cleanName(n) || this.me.name; save('me', this.me); }

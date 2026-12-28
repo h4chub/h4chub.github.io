@@ -6,6 +6,7 @@ A mixed reality cleaning game for Meta Quest. Plain JavaScript and three.js, no 
 - **Three sites:** a drained pool, Gary's garage and a night diner. Or your own room through passthrough, which is never sent to anyone.
 - **Movement:** hands only, no legs. Push off anything. The hand code is a port of GorillaLocomotion (MIT).
 - **Tools:** pressure washer, sponge, foam gun, squeegee, vacuum.
+- **Names:** the Quest app passes your Meta username to the game. Without it (browser, or Meta says no) you get a made-up one.
 - **Voice:** A turns your mic on and off, and a struck-out mic sits on the left while you're muted. You hear people from where they are. Tap a name on the job sheet to mute someone.
 - **Hands:** trigger, grip and thumb move the fingers.
 - **Wash each other:** everyone starts filthy. Foam a teammate, hose them off, vacuum them dry. Shake your head to fling the water off.
@@ -41,6 +42,9 @@ Swap tool hand on the sheet and A and X swap too.
 - `art/world/` Blender scripts for the maps: `kit.py` modelling, `m_*.py` one per map, `tex.py` materials, `bake.py` light, `reach.mjs` which dirt can be reached. `art/` has the monkey, props and sounds
 
 three.js, three-mesh-bvh, PeerJS and GorillaLocomotion are MIT licensed. Archivo, Fredoka, VT323 and Nanum Pen Script are under the SIL Open Font License.
+
+## Updating
+`python3 art/version.py .` writes `version.json`, a hash of every file. The game reads it fresh on every start, so an update shows up the next time it opens. Only `index.html` and `src/boot.js` can lag, by up to ten minutes.
 
 ## Sounds
 Every sound is cut from public domain (CC0) field recordings on Freesound, listed in `assets/sfx/CREDITS.txt`. `art/sfx.py` does the cutting.
