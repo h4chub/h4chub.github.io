@@ -72,14 +72,13 @@ export class Ape {
   // turned on for players only; the monkeys in the menu backdrop stay clean
   dirty(seed) { (this.wash ??= new Wash(this)).reset(seed, this.id); return this; }
   // hit by something: knocked about a bit, and a face full of it makes them squint and yell
-  soaked(dir, rest) { this.sv.x -= dir.x * .28; this.sv.z -= dir.z * .28; if (rest.z < .02 && Math.abs(rest.x) < .15 && rest.y > -.13 && rest.y < .16) { this.gasp = .35; if (this.t > (this.yellAt || 0)) { this.yellAt = this.t + 1.6 + Math.random() * 2; Ape.onYell?.(this); } return true; } return false; }
+  soaked(dir, rest) { this.sv.x -= dir.x * .28; this.sv.z -= dir.z * .28; if (rest.z < .02 && Math.abs(rest.x) < .15 && rest.y > -.13 && rest.y < .16) { this.gasp = .35; if (this.t > (this.yellAt || 0)) { this.yellAt = this.t + 1.6 + Math.random() * 2;  } return true; } return false; }
   // blinking, wandering eyes, a jaw that drops with speed and effort, and a legless body that swings behind
   live(hp, dt, busy) {
     this.t += dt; this.gasp = Math.max(0, this.gasp - dt); this.shine.value = Math.max(0, this.shine.value - dt * .55); const v = T.set(0, 0, 0); if (this.lastP) v.subVectors(hp, this.lastP).divideScalar(Math.max(dt, 1e-3)); (this.lastP ??= V()).copy(hp); if (v.length() > 12) v.set(0, 0, 0);
     this.spd = (this.spd || 0) + (v.length() - (this.spd || 0)) * Math.min(1, dt * 8); this.fall = (this.fall || 0) + (v.y - (this.fall || 0)) * Math.min(1, dt * 10);
     const ax = -v.x * .055 - this.sw.x, az = -v.z * .055 - this.sw.z; this.sv.x += ax * 90 * dt; this.sv.z += az * 90 * dt; this.sv.multiplyScalar(Math.exp(-dt * 5.5)); this.sw.addScaledVector(this.sv, dt); this.sw.clampLength(0, .5);
-    if (this.spd < 2) this.ready = true; else if (this.spd > 3.2 && this.ready && this.t > (this.yellAt || 0)) { this.ready = false; if (Math.random() < .6) { this.yellAt = this.t + 3.5; Ape.onYell?.(this); } }
-    if (!this.eyes) return; const scream = Math.min(1, Math.max(0, (this.spd - 1.8) / 2.4)), want = Math.max(scream, this.gasp > 0 ? .75 + .2 * Math.sin(this.t * 24) : 0, this.shine.value > 0 ? .5 : 0, busy ? .28 + .16 * Math.sin(this.t * 9) : 0, this.mood); this.open += (want - this.open) * Math.min(1, dt * 12); this.jaw.rotation.x = -this.open * .62;
+    if (!this.eyes) return; const scream = 0, want = Math.max(scream, this.gasp > 0 ? .75 + .2 * Math.sin(this.t * 24) : 0, this.shine.value > 0 ? .5 : 0, busy ? .28 + .16 * Math.sin(this.t * 9) : 0, this.mood); this.open += (want - this.open) * Math.min(1, dt * 12); this.jaw.rotation.x = -this.open * .62;
     if (this.t > this.blinkAt) { this.blink = .16; this.blinkAt = this.t + 1.4 + Math.random() * 3.2; } this.blink = Math.max(0, (this.blink || 0) - dt); if (Math.random() < dt * .9) this.gazeTo.set((Math.random() - .5) * .7, (Math.random() - .5) * .4, 0); this.gaze.lerp(this.gazeTo, Math.min(1, dt * 16));
     const shut = Math.max(this.gasp > 0 ? .95 : 0, Math.sin(Math.min(1, this.blink / .16) * Math.PI)); for (const e of this.eyes) { e.p.rotation.set(this.gaze.y, this.gaze.x + e.s * .09, 0); e.p.scale.setScalar(1 - .22 * scream); e.g.scale.setScalar(GRIMP.er / .0285 * (1 + .1 * scream)); e.l.rotation.set(1.02 - scream * .5 - shut * 1.35 - (busy && !scream ? .3 : 0), 0, e.s * -.12); }
   }

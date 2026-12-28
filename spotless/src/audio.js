@@ -51,9 +51,9 @@ const PENTA = [0, 2, 4, 7, 9], ring = (n, at = 0, vol = .3) => { const hz = 1046
 const gunk = k => clamp((k - .5) / 1.2);
 export const sfx = {
   hover: () => play('scratch', { vol: .05, rate: 1.5, echo: 0 }), scratch: () => play('scratch', { vol: .5, vary: .2, echo: .3 }), paper: () => play('paper', { vol: .55, vary: .2, echo: .4 }), stamp: () => play('stamp', { vol: .95, vary: 0 }), open: () => play('paper', { vol: .22, rate: 1.5 }), back: () => play('paper', { vol: .4, rate: .85 }), equip: () => play('clack', { vol: .5 }), key: () => play('clack', { vol: .34, rate: 1.7, vary: .24, echo: .5 }),
-  pop: () => { play('bloop', { vol: .55, rate: 1.15, vary: .3 }); play('clack', { vol: .2, rate: 1.5, vary: .3 }); }, thud: v => play('slap', { vol: .2 + v * .6, rate: 1.12 - v * .2, vary: .16 }),
+  pop: () => { play('bloop', { vol: .55, rate: 1.15, vary: .3 }); play('clack', { vol: .2, rate: 1.5, vary: .3 }); },
   // gunk letting go: small bits blip, big ones land like a dropped pie
   plop: (k = .5, kind) => { const g = gunk(k); duck(.62 - g * .3); if (kind === 'm') return play('mud', { vol: .4 + g * .4, rate: 1.15 - g * .3, vary: .24 }); play('splat', { vol: .55 + g * .45, rate: 1.3 - g * .5, vary: .26 }); if (g > .45) play('mud', { vol: g * .5, rate: .95 - g * .2 }); play('squelch', { vol: .22, rate: 1.3, vary: .3 }); },
   shine: n => { const b = n % 8; duck(.35); ring(b, .02, .3); ring(b + 2, .1, .26); ring(b + 4, .18, .24); }, step: () => { ring(3, 0, .2); ring(5, .1, .2); }, finish: () => [0, 2, 4, 5, 7, 9, 10].forEach((n, i) => ring(n, i * .13, .32)), join: () => { ring(1, 0, .22); ring(4, .13, .22); }, leave: () => { ring(4, 0, .18); ring(1, .14, .18); },
-  scream: v => play('ape', { vol: .85 * v, vary: .22 }), bad: () => { play('slap', { vol: .5, rate: .6 }); play('slap', { vol: .5, rate: .55, at: .13 }); },
+  bad: () => { play('slap', { vol: .5, rate: .6 }); play('slap', { vol: .5, rate: .55, at: .13 }); },
 };

@@ -407,14 +407,12 @@ function move(dt) { // free: hands are busy with paperwork, so you just sit ther
   if (S.pc) camera.rotation.set(mouse.pitch, mouse.yaw, 0, 'YXZ'); if (!inWorld() || !body.S) return; const free = menu.open || loader.busy;
   if (!free && S.turn === 'smooth') { if (Math.abs(inp.turn) > .2) body.turn(-inp.turn * 130 * dt, rig, head); } else if (Math.abs(inp.turn) > .6) { if (!turned && !free) { turned = true; body.turn(-Math.sign(inp.turn) * 30, rig, head); } } else if (Math.abs(inp.turn) < .3) turned = false; rig.updateMatrixWorld(true); readHands();
   walk.set(0, 0, 0); if (!free && (S.pc || S.stick) && (inp.mx || inp.my)) { const f = fwd.clone().setY(0).normalize(), rt = V(-f.z, 0, f.x); walk.addScaledVector(f, -inp.my).addScaledVector(rt, inp.mx).clampLength(0, 1).multiplyScalar(2.1); }
-  const was = body.moved; body.update({ rig, head, dt, walk, jump: inp.jump && !free, hands: [0, 1].map(i => RAW[i].on && !free && !wheel.group.visible ? RAW[i] : null) }, (i, v) => { if (v > .35) { sfx.thud(Math.min(1, v / 5)); buzz(byHand(sideOf(i)), .2 + Math.min(.7, v / 6), 26); } }); stats.moved += body.moved - was; rig.updateMatrixWorld(true); readHands();
+  if (menu.open && S.perch) { body.pause(head, rig); return; } S.perch = body.grounded || body.hands.some(h => h.touch); const was = body.moved; body.update({ rig, head, dt, walk, jump: inp.jump && !free, hands: [0, 1].map(i => RAW[i].on && !free ? RAW[i] : null) }, (i, v) => { if (v > .35) buzz(byHand(sideOf(i)), .12 + Math.min(.4, v / 8), 18); }); stats.moved += body.moved - was; rig.updateMatrixWorld(true); readHands();
 }
 // where the hand sits on each tool: pistol grips are held sideways, poles and the vacuum handle from above
 const GRIP = { pen: [.012, -.03, .1, -.9], washer: [.036, -.06, .055, -1.45], foam: [.036, -.056, .055, -1.45], sponge: [0, .03, .06, 0], scraper: [0, .03, .06, 0], vacuum: [0, .128, .062, 0] };
 function gripOn(tool, left, mat, quat, p, out) { const g = GRIP[tool === 'pen' ? tool : TOOLS[tool].id], s = left ? -1 : 1; p.set(g[0] * s, g[1], g[2]).applyMatrix4(mat); return out.copy(quat).multiply(gq.setFromAxisAngle(ZAX, g[3] * s)); }
 // ---------- our own arms ----------
-// a big launch gets a yell, yours at full volume and other players' by distance
-Ape.onYell = a => sfx.scream(a.self ? 0.75 : Math.max(0, 1 - a.lastP.distanceTo(head) / 9));
 function setMe() { if (me?.id !== net.id) { const w = me?.wash?.pack(); me?.root.removeFromParent(); me = new Ape(net.id, true); scene.add(me.root); me.dirty(S.seed); if (w) me.wash.unpack(w); } if (S.busy || !me.wash) muddy(me); }
 const HX = [V(), V()], HXQ = [0, 1].map(() => new THREE.Quaternion());
 function drawMe(dt) {
