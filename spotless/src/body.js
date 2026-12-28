@@ -1,9 +1,9 @@
 // How you get about: hands only, no legs. The hand part is a port of GorillaLocomotion by Another Axiom (MIT, see vendor/gorilla-LICENSE.txt),
-// so it moves the way your arms already expect. Around it sits a small rigid body: a head, a belly, gravity and friction.
+// so it moves the way your arms already expect, but tuned easier than Gorilla Tag: lighter gravity, and a small push takes you further. Around it sits a small rigid body: a head, a belly, gravity and friction.
 import * as THREE from '../vendor/three.module.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-export const HAND = .05, G = 9.8, DROP = .48; // DROP: eyes to belly. Let go of everything and the belly is on the floor
-const PREC = .995, MAXARM = 1.5, UNSTICK = 1, LIMIT = .4, JUMP = 1.12, MAXJUMP = 6.6, HIST = 8, HEAD = .115, BELLY = .15;
+export const HAND = .05, G = 7.2, DROP = .48; // DROP: eyes to belly. Let go of everything and the belly is on the floor
+const PREC = .995, MAXARM = 1.5, UNSTICK = 1, LIMIT = .25, JUMP = 1.4, MAXJUMP = 7,  HIST = 8, HEAD = .115, BELLY = .15;
 
 // ---------- sweeping a ball through the world ----------
 const box = new THREE.Box3(), p = V(), e1 = V(), e2 = V(), n = V(), c = V(), q = V(), ap = V(), dir = V(), best = { t: 1, n: V(), pt: V() }, cp = V();
@@ -65,7 +65,7 @@ export class Body {
     this.vel.y -= G * dt; const total = this.vel.length() * dt, steps = Math.max(1, Math.min(8, Math.ceil(total / .06))), k = dt / steps; let ground = false; const x0 = head.x, z0 = head.z;
     for (let i = 0; i < steps; i++) { const d = V().copy(this.vel).multiplyScalar(k), nr = [], out = V(); const l = len(d); if (l > 1e-7) { const D = d.clone().divideScalar(l), h = S.sweep(head, D, HEAD, l); if (h) { const N = h.n.clone(); d.copy(D).multiplyScalar(Math.max(0, h.t - .001)); const s = this.vel.dot(N); if (s < 0) this.vel.addScaledVector(N, -s); } } safe(d);
       for (const [y, r] of this.balls()) { nr.length = 0; c.set(head.x, head.y - y, head.z); out.set(0, 0, 0); if (S.free(c, r, out, nr)) { if (out.length() > .08) out.setLength(.08); safe(out); for (const N of nr) { const s = this.vel.dot(N); if (s < 0) this.vel.addScaledVector(N, -s); if (N.y > .5) ground = true; } } } }
-    this.grounded = ground; if (ground && !(o.walk && o.walk.lengthSq() > 0)) { const h = Math.hypot(this.vel.x, this.vel.z), f = h > 1e-6 ? Math.max(0, h - 6.5 * dt) / h : 0; this.vel.x *= f; this.vel.z *= f; }
+    this.grounded = ground; if (ground && !(o.walk && o.walk.lengthSq() > 0)) { const h = Math.hypot(this.vel.x, this.vel.z), f = h > 1e-6 ? Math.max(0, h - 4 * dt) / h : 0; this.vel.x *= f; this.vel.z *= f; }
     this.lastHead.copy(head); this.moved += Math.hypot(head.x - x0, head.z - z0) + Math.hypot(mv.x, mv.z);
   }
   balls() { const d = this.drop; return d > .7 ? [[0, HEAD], [d * .4, BELLY], [d - BELLY, BELLY]] : [[0, HEAD], [d - BELLY - .11, BELLY * .95], [d - BELLY, BELLY]]; }
