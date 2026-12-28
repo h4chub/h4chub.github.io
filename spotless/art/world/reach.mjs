@@ -1,0 +1,20 @@
+// Which dirt can actually be reached? node reach.mjs <map>. Writes <map>_open.png: 0 = covered, inside something or not worth lying down for.
+import fs from 'fs'; import zlib from 'zlib'; import { Worker, isMainThread, workerData, parentPort } from 'worker_threads'; import * as THREE from '../vendor/three.module.js'; import { MeshBVH } from '../vendor/three-mesh-bvh.js'; import { texels, unpack } from '../src/texels.js';
+const load = id => { const b = `../assets/maps/${id}`, i = JSON.parse(fs.readFileSync(b + '.json')), f = fs.readFileSync(b + '.bin'); return [i, unpack(f.buffer.slice(f.byteOffset, f.byteOffset + f.length), i)]; };
+function run(id, k, n) {
+  const [info, g] = load(id), M = info.mask || 1024, T = texels(g, M), G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.BufferAttribute(g.pos, 3)); G.setIndex(new THREE.BufferAttribute(g.idx.slice(), 1)); const bvh = new MeshBVH(G), out = new Uint8Array(T.n), R = new THREE.Ray(), N = new THREE.Vector3(), U = new THREE.Vector3(), W = new THREE.Vector3(), S = 40, dirs = [], E = new THREE.Vector3(), B = info.bounds;
+  for (let i = 0; i < S; i++) { const z = (i + .5) / S, a = i * 2.39996, r = Math.sqrt(1 - z * z); dirs.push([Math.cos(a) * r, Math.sin(a) * r, z]); }
+  for (let q = k; q < T.n; q += n) {
+    N.set(T.nx[q], T.ny[q], T.nz[q]).normalize(); if (N.y < -.6) continue; R.origin.set(T.px[q], T.py[q], T.pz[q]).multiplyScalar(.001).addScaledVector(N, .012);
+    if (N.y > .5) { R.direction.set(0, 1, 0); const h = bvh.raycastFirst(R, THREE.DoubleSide, 0, .4); if (h) continue; }
+    U.set(Math.abs(N.y) > .9 ? 1 : 0, Math.abs(N.y) > .9 ? 0 : 1, 0).cross(N).normalize(); W.crossVectors(N, U); let free = 0, back = 0, seen = 0;
+    for (const d of dirs) { R.direction.set(0, 0, 0).addScaledVector(U, d[0]).addScaledVector(W, d[1]).addScaledVector(N, d[2]); const h = bvh.raycastFirst(R, THREE.DoubleSide, 0, 1.6), at = x => { E.copy(R.origin).addScaledVector(R.direction, x); if (E.x < B[0] + .1 || E.x > B[2] - .1 || E.z < B[1] + .1 || E.z > B[3] - .1 || E.y < .3 || E.y > info.ceil - .1) return false; const c = bvh.closestPointToPoint(E, {}, 0, .15); return !c || c.distance > .15; }; // is there open air on this line for a head to be in?
+      if (seen < 3 && d[2] > .16) { const m = h ? h.distance - .16 : 1.5; if (m > .33 && (at(Math.min(m, .6)) || at(m))) seen++; } if (!h || h.distance > .5) free++; else if (h.face.normal.dot(R.direction) > 0) back++; else if (h.distance > .3) free += .5; }
+    out[q] = back > S * .3 || seen < 3 ? 0 : Math.min(255, free / S * 2 * 255);
+  }
+  return [T, out, M, info]; }
+if (!isMainThread) { const [, out] = run(...workerData); parentPort.postMessage(out); } else {
+  const id = process.argv[2], n = 2, t = Date.now(), parts = await Promise.all([0, 1].map(k => new Promise((y, z) => new Worker(new URL(import.meta.url), { workerData: [id, k, n] }).on('message', y).on('error', z)))); const [info, g] = load(id), M = info.mask || 1024, T = texels(g, M), im = new Uint8Array(M * (M + 1)); let ok = 0; const per = {};
+  for (let q = 0; q < T.n; q++) { const v = Math.max(parts[0][q], parts[1][q]); im[(T.ti[q] / M | 0) * (M + 1) + 1 + T.ti[q] % M] = v; const j = info.jobs[T.job[q] - 1]; per[j] ||= [0, 0]; per[j][0]++; if (v >= 40) { ok++; per[j][1]++; } }
+  const crc = b => { let c = ~0; for (const x of b) { c ^= x; for (let k = 0; k < 8; k++) c = c >>> 1 ^ (c & 1 ? 0xedb88320 : 0); } return ~c >>> 0; }, ch = (t, d) => { const h = Buffer.alloc(8); h.writeUInt32BE(d.length); h.write(t, 4); const c = Buffer.alloc(4); c.writeUInt32BE(crc(Buffer.concat([Buffer.from(t), d]))); return Buffer.concat([h, d, c]); }, H = Buffer.alloc(13); H.writeUInt32BE(M, 0); H.writeUInt32BE(M, 4); H[8] = 8;
+  fs.writeFileSync(`../assets/maps/${id}_open.png`, Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), ch('IHDR', H), ch('IDAT', zlib.deflateSync(im, { level: 9 })), ch('IEND', Buffer.alloc(0))])); console.log(id, T.n, 'texels', (ok / T.n * 100).toFixed(1) + '% reachable', ((Date.now() - t) / 1000).toFixed(1) + 's', Object.entries(per).map(([k, v]) => `${k} ${v[1]}/${v[0]}`).join(', ')); }

@@ -2,9 +2,9 @@
 // Sculpted and painted by art/grimp.py. Bones are placed directly in world space every frame.
 import * as THREE from '../vendor/three.module.js';
 import { props, piece, GRIMP } from './assets.js';
-import { env } from './grime.js';
+import { env } from './noise.js';
 import { Wash } from './wash.js';
-export const FUR = ['#f07a12', '#2f6bff', '#e63a94', '#58b52a'];
+export const FUR = ['#f07a12', '#2f6bff', '#e63a94', '#58b52a', '#ffc81f', '#8a4fe0'];
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion(), M4 = () => new THREE.Matrix4();
 const uni = {}; for (const k of ['uSun', 'uSunC', 'uSky', 'uGround', 'uLamp', 'uLampC', 'uFogC', 'uFogD', 'uGrime', 'uSlime', 'uTime']) uni[k] = env[k];
 const SHELLS = 5, VERT = `
@@ -59,7 +59,7 @@ const basis = (x, y) => { X.crossVectors(x, y).normalize(); return A.makeBasis(x
 
 export class Ape {
   constructor(id, self) {
-    this.self = self; this.id = id; this.shine = { value: 0 }; this.gasp = 0; this.root = new THREE.Group(); const G = GRIMP, color = FUR[id % 4]; this.body = skinned(G.parts.body, G.bones, color, self, this.shine); this.root.add(this.body); this.head = new THREE.Group(); this.jaw = new THREE.Group(); this.root.add(this.head);
+    this.self = self; this.id = id; this.shine = { value: 0 }; this.gasp = 0; this.root = new THREE.Group(); const G = GRIMP, color = FUR[id % FUR.length]; this.body = skinned(G.parts.body, G.bones, color, self, this.shine); this.root.add(this.body); this.head = new THREE.Group(); this.jaw = new THREE.Group(); this.root.add(this.head);
     if (!self) {
       this.face = skinned(G.parts.head, ['head', 'jaw'], color, false, this.shine); this.root.add(this.face); const [x, y, z] = G.eye, er = G.er; this.eyes = [-1, 1].map(s => { const g = new THREE.Group(), w = piece('eye_white'), p = piece('eye_pupil'), l = new THREE.Mesh(props.eye_lid.geometry, this.lidMat ??= new THREE.MeshStandardMaterial({ color: tone(color, .6, .7), roughness: .8 })); g.position.set(s * x, y, z); g.scale.setScalar(er / .0285); g.add(w, p, l); this.head.add(g); return { g, p, l, s }; });
       this.jaw.position.fromArray(G.jaw); this.head.add(this.jaw, piece('teeth_up')); const lo = new THREE.Group(); lo.position.fromArray(G.jaw).negate(); lo.add(piece('teeth_lo'), piece('tongue')); this.jaw.add(lo);

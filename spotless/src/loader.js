@@ -1,0 +1,49 @@
+// The loading screen: you're behind a filthy window. A squeegee cleans it while things load, and your hands work on it too.
+import * as THREE from '../vendor/three.module.js';
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), R = 1.05, ARC = 3.5, HT = 2.3, W = 1152, H = Math.round(W * HT / (ARC * R)), PXM = W / (ARC * R), LANES = 7, ORDER = [0, 6, 1, 5, 2, 4, 3];
+const NOISE = `float h2(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y);}float fb(vec2 p){return n2(p)*.55+n2(p*2.1+3.)*.28+n2(p*4.3+7.)*.17;}`;
+// what is on the other side of the glass: a warm room, out of focus
+const ROOM = `vec3 room(vec3 d){float y=d.y;vec3 c=mix(vec3(.36,.33,.3),vec3(.13,.42,.36),smoothstep(-.62,-.3,y));c=mix(c,vec3(.96,.86,.68),smoothstep(-.1,.04,y));c=mix(c,vec3(.62,.44,.25),smoothstep(.55,.8,y));float a=atan(d.x,-d.z);
+for(int i=0;i<5;i++){float f=float(i);vec2 q=vec2(a-(f-2.)*.72-.2,y-.34-.1*sin(f*2.7));c+=vec3(1.,.8,.42)*(.9*smoothstep(.17,.12,length(q))+.25*exp(-dot(q,q)*14.));}vec2 w=vec2(a+.95,y-.12);c=mix(c,vec3(1.,.66,.34)*1.25,smoothstep(.3,.24,max(abs(w.x),abs(w.y)*1.3)));vec2 s=vec2(a-.9,y+.3);c=mix(c,vec3(.93,.7,.1),smoothstep(.27,.2,length(s*vec2(1.,1.25))));s=vec2(a+.35,y+.38);c=mix(c,vec3(.8,.25,.17),smoothstep(.2,.12,length(s*vec2(.8,1.6))));return c;}`;
+export class Loader {
+  constructor(scene) {
+    this.group = new THREE.Group(); this.group.visible = false; scene.add(this.group); this.k = 0; this.want = 0; this.out = -1; this.placed = false; this.cv = document.createElement('canvas'); this.cv.width = W; this.cv.height = H; this.g = this.cv.getContext('2d', { willReadFrequently: false }); this.tex = new THREE.CanvasTexture(this.cv); this.tex.generateMipmaps = false; this.tex.minFilter = THREE.LinearFilter;
+    this.u = { m: { value: this.tex }, t: { value: 0 }, f: { value: 1 } }; const mat = (f, o = {}) => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: this.u, vertexShader: 'varying vec2 vu;varying vec3 p;void main(){vu=uv;p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: NOISE + ROOM + 'uniform sampler2D m;uniform float t,f;varying vec2 vu;varying vec3 p;' + f, ...o });
+    const bg = new THREE.Mesh(new THREE.SphereGeometry(9, 32, 20), mat('void main(){vec3 c=room(normalize(p));gl_FragColor=vec4(pow(c,vec3(2.2)),f);\n#include <colorspace_fragment>\n}', { side: THREE.BackSide, depthTest: false })); bg.renderOrder = 90; bg.onBeforeRender = r => r.clearDepth();
+    const pane = new THREE.Mesh(new THREE.CylinderGeometry(R, R, HT, 64, 1, true, Math.PI - ARC / 2, ARC), mat(`void main(){ vec2 v=vec2(1.-vu.x,vu.y);
+      vec2 q=vec2(v.x*${(ARC * R).toFixed(3)},v.y*${HT.toFixed(2)}); float e=smoothstep(0.,.05,v.x)*smoothstep(1.,.95,v.x)*smoothstep(0.,.16,v.y)*smoothstep(1.,.84,v.y);
+      float a=texture2D(m,v).a, l=texture2D(m,v+vec2(0.,.012)).a, n=fb(q*5.), n1=fb(q*17.+3.), n3=n2(q*90.); float st=smoothstep(.62,.95,n2(vec2(v.x*260.,v.y*3.)))*.2*(1.-a); float d=max(smoothstep(.12+.3*n,.42+.3*n,a),st*n1);
+      vec3 c=mix(vec3(.31,.235,.14),vec3(.5,.4,.26),n)*(.72+.5*n1)*(.86+.24*n3); float lit=.55+.45*smoothstep(.2,.8,room(normalize(vec3(p.x,p.y,p.z))).r); c*=lit; c=mix(c,vec3(.17,.12,.07),smoothstep(.62,.8,fb(q*2.3+9.))*.7);
+      float rim=smoothstep(.0,.5,a-l)*step(.05,a); c=mix(c,vec3(.13,.09,.05),rim*.7); float drop=smoothstep(.72,.8,n2(q*vec2(34.,30.)))*(1.-d)*.16; float o=mix(.035+drop,.965,d*min(1.,.86+.3*n1)); c=mix(vec3(1.,.97,.9),c,d);
+      gl_FragColor=vec4(pow(c,vec3(2.2)),o*e*f);\n#include <colorspace_fragment>\n}`, { side: THREE.BackSide, depthTest: false })); pane.renderOrder = 91; 
+    this.pane = pane; this.group.add(bg, pane);
+    // the squeegee
+    const sq = this.sq = new THREE.Group(), M = (c, r = .4, m = 0) => new THREE.MeshBasicMaterial({ color: c, transparent: true }), add = (geo, c, x, y, z, rx = 0, rz = 0) => { const o = new THREE.Mesh(geo, M(c)); o.position.set(x, y, z); o.rotation.set(rx, 0, rz); o.renderOrder = 92; sq.add(o); return o; }, L = ARC * R / LANES * 1.03; add(new THREE.BoxGeometry(L, .034, .016), '#23252b', 0, 0, .008); add(new THREE.CapsuleGeometry(.017, L - .02, 4, 12), '#f2c21b', 0, -.026, .03, 0, Math.PI / 2); add(new THREE.CapsuleGeometry(.012, L - .05, 4, 12), '#ffe27a', 0, -.018, .041, 0, Math.PI / 2); add(new THREE.CylinderGeometry(.021, .027, .36, 14), '#e2533c', 0, -.19, .12, .5); add(new THREE.CylinderGeometry(.008, .01, .3, 8), '#f58a72', .009, -.19, .142, .5); this.group.add(sq);
+    this.mitts = [0, 1].map(() => { const o = new THREE.Mesh(new THREE.SphereGeometry(.05, 20, 14), new THREE.MeshBasicMaterial({ color: '#f07a12', transparent: true })), hi = new THREE.Mesh(new THREE.SphereGeometry(.036, 14, 10), new THREE.MeshBasicMaterial({ color: '#ff9f45', transparent: true })); hi.position.set(-.008, .016, .006); o.add(hi); o.renderOrder = 93; hi.renderOrder = 94; hi.material.depthTest = false; o.visible = false; this.group.add(o); return o; }); this.last = [null, null];
+  }
+  get busy() { return this.group.visible; }
+  // title is written with a finger in the dirt
+  show(title, note = '') {
+    const g = this.g; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, W, H); g.fillStyle = '#000'; g.fillRect(0, 0, W, H); g.globalCompositeOperation = 'destination-out'; g.textAlign = 'center'; g.lineJoin = g.lineCap = 'round'; let px = 250; g.font = `${px}px Pen, cursive`; const w = g.measureText(title).width; if (w > W * .47) px *= W * .47 / w; g.font = `${px}px Pen, cursive`; g.save(); g.translate(W / 2, H * .5); g.rotate(-.03); g.lineWidth = px * .052; g.strokeText(title, 0, 0); g.fillText(title, 0, 0);
+    // runs under the letters, where the water went
+    for (let i = 0; i < 6; i++) { const x = (note ? (i % 2 ? .3 + Math.random() * .16 : -.46 + Math.random() * .14) : (Math.random() - .5) * .9) * Math.min(w, W * .47), l = 24 + Math.random() * 70; g.lineWidth = 5 + Math.random() * 4; g.beginPath(); g.moveTo(x, 0); g.lineTo(x + 3, l); g.stroke(); g.beginPath(); g.arc(x + 3, l, 6, 0, 7); g.fill(); } g.font = `${px * .3}px Pen, cursive`; g.lineWidth = px * .012; if (note) { g.strokeText(note, 0, px * .52); g.fillText(note, 0, px * .52); } g.restore();
+    this.k = this.want = 0; this.out = -1; this.placed = false; this.u.f.value = 1; this.group.visible = true; this.sq.visible = true; this.last = [null, null]; this.dirty = true; this.t0 = performance.now(); for (const o of [...this.sq.children, ...this.mitts, ...this.mitts.map(m => m.children[0])]) o.material.opacity = 1;
+  }
+  set(k) { this.want = Math.max(this.want, Math.min(1, k)); }
+  // resolves once the glass is clean and the picture behind it may be swapped for the real thing
+  done() { this.want = 1; return new Promise(r => { this.then = r; }); }
+  hide() { this.out = 0; }
+  wipe(x, y, r) { const g = this.g; g.globalCompositeOperation = 'destination-out'; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); this.dirty = true; }
+  drag(a, b, r) { const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / (r * .5)) || 1; for (let i = 1; i <= n; i++) this.wipe(a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n, r * (.88 + Math.random() * .2)); }
+  // head: world matrix of the camera. hands: world positions or null
+  update(dt, head, hands = []) {
+    if (!this.group.visible) return; this.u.t.value += dt; const hp = V().setFromMatrixPosition(head), f = V(0, 0, -1).transformDirection(head); if (!this.placed && (hp.lengthSq() > 1e-6 || performance.now() - this.t0 > 400)) { this.placed = true; this.group.position.copy(hp); this.group.rotation.y = Math.atan2(-f.x, -f.z); this.group.updateMatrixWorld(true); }
+    if (this.placed) this.group.position.lerp(hp, 1 - Math.exp(-dt * 1.2)); this.group.updateMatrixWorld(true);
+    // the squeegee never teleports: it always takes at least a couple of seconds
+    const was = this.k; this.k = Math.min(this.want, this.k + dt * (this.want >= 1 ? .62 : .4)); const s = this.k * LANES * .9999, i = Math.min(LANES - 1, Math.floor(s)), q = s - i, lane = ORDER[i], lw = W / LANES, at = (e) => [lane * lw + lw / 2, H * (1.03 * e * e * (3 - 2 * e))], [x, y] = at(q); if (this.k > was) { const g = this.g; g.globalCompositeOperation = 'destination-out'; if (this.li !== i && this.li >= 0 && this.lk > 0) { const pl = ORDER[this.li]; g.fillRect(pl * lw - lw * .015, 0, lw * 1.03, H); } this.lk = i + 1; const y0 = (this.li === i ? this.ly : -20) ?? -20; g.fillRect(x - lw * .515, y0 - 6, lw * 1.03, y - y0 + 6); this.li = i; this.ly = y; this.dirty = true; }
+    const P = (px, py, r) => { const a = (px / W - .5) * ARC; return V(Math.sin(a) * r, HT / 2 - py / PXM, -Math.cos(a) * r); }; this.sq.position.copy(P(x, y, R - .01)); this.sq.rotation.set(0, -(x / W - .5) * ARC, Math.sin(this.u.t.value * 7) * .012);
+    this.mitts.forEach((o, n) => { const h = hands[n]; o.visible = !!h; if (!h) { this.last[n] = null; return; } o.position.copy(this.group.worldToLocal(V().copy(h))); const p = o.position, r = Math.hypot(p.x, p.z); if (r > R - .2 && r < R + .35 && Math.abs(p.y) < HT / 2) { const c = [(Math.atan2(p.x, -p.z) / ARC + .5) * W, (HT / 2 - p.y) * PXM]; this.drag(this.last[n] || c, c, .075 * PXM); this.last[n] = c; } else this.last[n] = null; });
+    if (this.dirty) { this.dirty = false; this.tex.needsUpdate = true; } if (this.k >= .9998 && this.then) { const t = this.then; this.then = null; t(); }
+    if (this.out >= 0) { this.out += dt / .7; const e = Math.max(0, 1 - this.out); this.u.f.value = e * e; this.sq.visible = this.out < .3; for (const o of [...this.sq.children, ...this.mitts, ...this.mitts.map(m => m.children[0])]) o.material.opacity = e; if (this.out >= 1) { this.group.visible = false; this.out = -1; this.li = -1; } }
+  }
+}

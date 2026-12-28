@@ -2,7 +2,7 @@
 // Splats are stored in rest-pose space, so the same numbers land on the same patch of fur on every headset.
 import * as THREE from '../vendor/three.module.js';
 import { GRIMP } from './assets.js';
-import { rng } from './grime.js';
+import { rng } from './noise.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), M = new THREE.Matrix4(), a = V(), b = V(), c = V(), d = V(), q = new THREE.Quaternion();
 export const MUD = 5;
 // per tick at the centre of the brush, indexed like TOOLS. `soft` is what mud loses when it is soaped.

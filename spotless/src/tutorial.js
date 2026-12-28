@@ -4,15 +4,15 @@ import { Page, C, wrap, print, stroke, tick } from './sheet.js';
 import { sfx } from './audio.js';
 
 const STEPS = [
-  { map: 1, title: 'Get moving', vr: 'Slap the floor and push yourself forward, like an ape. Walls work too. Right stick turns.', pc: 'WASD to move, Space to jump, mouse to look.', p: s => s.moved / 2.5 },
+  { map: 1, title: 'Get moving', vr: 'Slap the floor and push yourself along. Walls, shelves, anything works. Right stick turns.', pc: 'WASD to move, Space to jump, mouse to look.', p: s => s.moved / 2.5 },
   { title: 'Blast it', vr: 'Point at the dirt and hold the trigger. Sweep slowly and watch it peel.', pc: 'Aim at the dirt and hold left click. Sweep slowly.', p: s => s.removed.washer / 60000 },
   { title: 'Open your tools', vr: 'Hold the grip button, point at the sponge, let go.', pc: 'Hold E, look at the sponge, let go. Keys 1 to 5 work too.', p: s => +(s.tool === 'sponge') },
   { title: 'Scrub the dark stains', vr: 'Hold the trigger near a surface. The pole stretches, so no bending down.', pc: 'Get close to a surface and hold left click.', p: s => s.removed.sponge / 40000 },
   { title: 'Foam the slime', vr: 'Grab the foam gun and coat something green. Foam makes everything else 3x faster.', pc: 'Pick the foam gun (3) and coat something green.', p: s => s.foam / 45 },
   { title: 'Slice it off', vr: 'Squeegee time. Drag it through the foam.', pc: 'Pick the squeegee (4) and drag it through the foam.', p: s => s.removed.scraper / 40000 },
   { title: 'Vacuum the litter', vr: 'Get the vacuum and point it at the cans, leaves and dust bunnies.', pc: 'Pick the vacuum (5) and point it at the litter.', p: s => s.litter / 3 },
-  { title: 'Find what you missed', vr: 'Press B or Y and leftover dirt glows orange.', pc: 'Press F and leftover dirt glows orange.', p: s => +(s.visions > 0) },
-  { title: 'All yours', vr: 'A surface shines itself once it is 96% clean. X brings up your job sheet.', pc: 'A surface shines itself once it is 96% clean. X brings up your job sheet.', wait: 7 },
+  { title: 'Find what you missed', vr: 'Press B or Y and leftover dirt glows, even through walls and furniture.', pc: 'Press F and leftover dirt glows, even through walls and furniture.', p: s => +(s.visions > 0) },
+  { title: 'All yours', vr: 'The last few smears wipe themselves. X brings up your job sheet.', pc: 'The last few smears wipe themselves. X brings up your job sheet.', wait: 7 },
 ];
 
 export class Tutorial {

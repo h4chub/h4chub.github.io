@@ -1,5 +1,5 @@
-// Mates: who you are, who you know, and whether they are on a job right now. No accounts and no server of our own.
-// Everyone has a random 8-digit mate number kept on their device. While you are in a co-op job your number is
+// Mates: who you are, who you know, and whether they are in a room right now. No accounts and no server of our own.
+// Everyone has a random 8-digit mate number kept on their device. While you are in a room your number is
 // reachable through the matchmaking server, so anyone who has it can see that and walk straight in.
 import { peerOpts } from './net.js';
 const PREFIX = 'spotless-mate-v1-', NAMES = ['Grout', 'Suds', 'Mildew', 'Scrubs', 'Bleach', 'Mopsy', 'Plunger', 'Rinse', 'Smudge', 'Dribble', 'Crumbs', 'Bucket'];
@@ -23,10 +23,10 @@ export class Mates {
     const now = Date.now(); if (this.net.active && !this.beacon && now > (this.again || 0)) this.shine(); if (!this.net.active && this.beacon) { this.beacon.destroy(); this.beacon = null; }
     if (this.watching && this.list.length && now > (this.next || 0)) { this.next = now + 9000; this.ask(); } if (!this.watching && this.asker) { this.asker.destroy(); this.asker = null; this.next = 0; }
   }
-  shine() { // be findable while in a co-op job
+  shine() { // be findable while in a room
     if (!window.Peer) return; const p = this.beacon = new window.Peer(peerOf(this.me.id), peerOpts()); p.on('error', e => { if (e.type === 'unavailable-id' && this.beacon === p) { this.beacon = null; this.again = Date.now() + 15000; p.destroy(); } });
     p.on('disconnected', () => setTimeout(() => { if (this.beacon === p && !p.destroyed) p.reconnect(); }, 3000));
-    p.on('connection', c => { if (c.metadata?.ask) { setTimeout(() => c.close(), 5000); return; } if (this.net.role === 'host') this.net.accept(c); else c.on('open', () => { c.send({ t: 'go', code: this.net.code }); setTimeout(() => c.close(), 1500); }); });
+p.on('connection', c => c.on('open', () => { if (!c.metadata?.ask) c.send({ t: 'go', code: this.net.code }); setTimeout(() => c.close(), 2500); }));
   }
   // someone who is on a job answers the matchmaker's knock. Nobody home means no answer.
   ask() {
@@ -34,4 +34,5 @@ export class Mates {
     const p = this.asker, go = () => { for (const m of this.list) { const c = p.connect(peerOf(m.id), { metadata: { ask: 1 } }); if (!c) continue; const t0 = Date.now(), k = setInterval(() => { const yes = !!c.peerConnection?.remoteDescription; if (yes || Date.now() - t0 > 6500) { clearInterval(k); c.close(); if (this.on.get(m.id) !== yes) { this.on.set(m.id, yes); this.changed(); } } }, 120); } };
     p.open ? go() : p.once('open', go);
   }
+  where(id) { return new Promise((ok, no) => { if (!window.Peer) return no(new Error('Multiplayer did not load')); const p = new window.Peer(peerOpts()), end = (f, v) => { clearTimeout(t); p.destroy(); f(v); }, t = setTimeout(() => end(no, new Error('They are not in a room')), 9000); p.on('error', () => end(no, new Error('They are not in a room'))); p.on('open', () => p.connect(peerOf(id)).on('data', m => m?.t === 'go' && end(ok, m.code))); }); }
 }

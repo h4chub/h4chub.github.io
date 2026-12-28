@@ -11,8 +11,9 @@
   addEventListener('error', e => log('error: ' + (e.message || 'could not load ' + (e.target?.src || e.target?.href || '?'))), true); addEventListener('unhandledrejection', e => log('error: ' + (e.reason?.message || e.reason))); if (!app) return;
   async function ask(why) {
     if (session || busy || !navigator.xr) return; busy = true;
-    // scanning needs a permission prompt, which nobody can see during launch. Only include it once it has been allowed before.
-    const features = seen('scene') ? SCAN : BASE;
+    // Room scanning needs a permission prompt. Ask for it once it has been allowed before, or on the one launch after someone picked
+    // My room and said yes. That note is torn up before asking, so if a headset gets stuck on it the next launch is a normal one.
+    const once = seen('askscan') === '1'; if (once) try { localStorage.removeItem('spotless.askscan'); } catch {} const features = seen('scene') === '1' || once ? SCAN : BASE; if (once) log('asking for the room scan this time');
     for (const mode of ['immersive-ar', 'immersive-vr']) try {
       const s = await navigator.xr.requestSession(mode, { optionalFeatures: features }); log(why + ': ' + mode + ' started'); B.mode = mode; session = s;
       s.addEventListener('end', () => { if (!taken) { log('session ended before the game was ready'); session = null; setTimeout(() => ask('again'), 300); } }); if (waiting.length) { taken = true; waiting.shift()(s); } break;

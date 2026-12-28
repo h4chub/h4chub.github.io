@@ -3,7 +3,7 @@
 import * as THREE from '../vendor/three.module.js';
 import { sfx } from './audio.js';
 import { group } from './assets.js';
-import { rng } from './grime.js';
+import { rng } from './noise.js';
 export const C = { paper: '#f7d94c', ink: '#1b1a15', soft: '#6b5d1c', pen: '#1d3fbf', red: '#c42a1c', mark: '#ff8a1f' };
 export const print = (px, w = 500) => `${w} ${px}px Archivo, sans-serif`, penFont = px => `${px}px Pen, cursive`;
 export const texOf = c => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 8; return t; };
@@ -101,9 +101,9 @@ export function stamp() {
   g.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 2600; i++) { g.globalAlpha = r() * .8; g.beginPath(); g.arc(r() * 820, r() * 330, r() * r() * 5.5, 0, 7); g.fill(); } return c;
 }
 // a player's name: the game's own lettering, white with a heavy outline, nothing behind it
-export function nametag(text, h = .155) {
-  const cv = mk(8, 8), g = cv.getContext('2d'), F = print(150, 900); text = text.toUpperCase(); g.font = F; g.letterSpacing = '-4px'; const w = Math.ceil(g.measureText(text).width) + 60, H = 190; cv.width = w; cv.height = H; g.font = F; g.letterSpacing = '-4px'; g.textAlign = 'center'; g.lineJoin = 'round'; g.strokeStyle = C.ink; g.lineWidth = 34; g.strokeText(text, w / 2, 148); g.fillStyle = '#fff'; g.fillText(text, w / 2, 148);
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: texOf(cv), transparent: true, toneMapped: false })); s.scale.set(h * w / H, h, 1); s.renderOrder = 15; return s;
+export function nametag(text, h = .12) { // plain white, nothing round it
+  const cv = mk(8, 8), g = cv.getContext('2d'), F = '600 120px Fredoka, sans-serif'; g.font = F; const w = Math.ceil(g.measureText(text).width) + 40, H = 160; cv.width = w; cv.height = H; g.font = F; g.textAlign = 'center'; g.fillStyle = '#fff'; g.fillText(text, w / 2, 116);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: texOf(cv), transparent: true, toneMapped: false, depthWrite: false })); s.scale.set(h * w / H, h, 1); s.renderOrder = 15; return s;
 }
 // masking tape with a name on it
 export function tape(text, o = {}) {

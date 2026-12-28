@@ -10,9 +10,7 @@ async function loadGrimp() {
   GRIMP = m;
 }
 export const loadProps = async () => { const [g] = await Promise.all([loader.loadAsync(url('props.glb')), loadGrimp()]); for (const o of [...g.scene.children]) { props[o.name] = o; if (o.material) { o.material.vertexColors = true; o.material.envMapIntensity = 0.7; } } props.web.material = props.web.material.clone(); props.web.material.side = THREE.DoubleSide; };
-const maps = {};
-export const loadMap = id => (maps[id] ??= Promise.all([loader.loadAsync(url(id + '.glb')), fetch(url(id + '.json')).then(r => r.json())]).then(([g, info]) => ({ nodes: g.scene.children, info })).catch(e => { delete maps[id]; throw e; }));
-export const loadThumbs = () => Promise.all(['pool', 'garage', 'diner'].map(id => new Promise(r => { const i = new Image(); i.onload = () => { THUMBS[id] = i; r(); }; i.onerror = r; i.src = url(id + '.jpg'); })));
+export const loadThumbs = () => Promise.all(['pool', 'garage', 'diner'].map(id => new Promise(r => { const i = new Image(); i.onload = () => { THUMBS[id] = i; r(); }; i.onerror = r; i.src = url('maps/' + id + '_thumb.jpg'); })));
 // one tinted copy of a material per colour
 const tints = new Map();
 export function tinted(name, color) { const o = props[name], k = o.material.uuid + color; if (!tints.has(k)) { const m = o.material.clone(); m.color.set(color); tints.set(k, m); } const m = new THREE.Mesh(o.geometry, tints.get(k)); m.name = name; return m; }

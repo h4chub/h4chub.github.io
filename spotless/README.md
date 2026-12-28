@@ -2,13 +2,12 @@
 
 A mixed reality cleaning game for Meta Quest. Plain JavaScript and three.js, no build step.
 
-- **Solo:** your own room through passthrough, or one of three maps (pool, garage, diner).
-- **Co-op:** up to 4 players with a 4-digit code, maps only. Your room is never sent to anyone.
-- **Movement:** you're a legless ape. Push off floors and walls with your hands, or switch to sticks in the menu.
+- **The depot:** you start in the crew's garage. Type a room code on the computer with your finger (same code, same room, up to 6 of you), go public, or slap a poster on the job board and go.
+- **Three sites:** a drained pool, Gary's garage and a night diner. Or your own room through passthrough, which is never sent to anyone.
+- **Movement:** hands only, no legs. Push off anything. The hand code is a port of GorillaLocomotion (MIT).
 - **Tools:** pressure washer, sponge, foam gun, squeegee, vacuum.
-- **Wash each other:** everyone starts filthy. Foam a teammate, hose them off, vacuum them dry. Shake your head to fling the water off. In VR you can also wash your own free hand.
-
-- **No HUD:** nothing is on screen while you play. X brings up a clipboard in your free hand with the job list, tools, crew and settings.
+- **Wash each other:** everyone starts filthy. Foam a teammate, hose them off, vacuum them dry. Shake your head to fling the water off.
+- **No HUD:** nothing is on screen while you play. X brings up a clipboard in your free hand.
 
 ## Controls
 
@@ -19,7 +18,7 @@ A mixed reality cleaning game for Meta Quest. Plain JavaScript and three.js, no 
 | Show missed dirt | B or Y | F |
 | Skip tutorial step, or last tool | A | T |
 | Job sheet | X | X |
-| Move | Push off things with your hands, or left stick | WASD, Space to jump |
+| Move | Push off things with your hands (left stick walking is in SETUP) | WASD, Space to jump |
 | Turn | Right stick | Mouse |
 
 Swap tool hand on the sheet and A and X swap too.
@@ -30,19 +29,15 @@ Swap tool hand on the sheet and A and X swap too.
 
 ## Files
 
-- `src/grime.js` dirt masks and the shader
-- `src/tools.js` tool stats, models, particles
-- `src/maps.js` levels, `src/clumps.js` the 3D dirt pieces
-- `src/ape.js` the player, `src/body.js` arm movement (sculpted and painted by `art/grimp.py`)
-- `art/` Blender scripts that build every model and bake the lighting (`sh art/build.sh`)
-- `src/wash.js` mud, foam and water on the monkeys.
-- `src/sheet.js` the clipboard: paper, pen strokes, page turns. `src/ui.js` the tool ring.
-- `src/mates.js` the mates list: who is on a job, one-tap join.
-- `src/net.js` co-op. Uses the free PeerJS server to match players; `?peer=host:port` points at your own.
-- `src/boot.js` runs first and starts VR when opened as an app; `log.html` shows what happened on the last launch
-- `src/main.js` input, menus, game loop
+- `src/boot.js` runs first and starts VR when opened as an app, `src/start.js` puts `src/loader.js` (the dirty window) in front of you, then loads `src/main.js`. `log.html` shows what happened on the last launch
+- `src/world.js` a map: one mesh, baked light, collision tree and the dirt. `src/texels.js` works out where every speck of dirt is in 3D, so tools paint in the world and wrap round corners
+- `src/maps.js` levels and room scans, `src/clumps.js` the 3D dirt pieces, `src/noise.js` noise and shared shader values
+- `src/body.js` movement, `src/ape.js` the monkey, `src/wash.js` mud, foam and water on it
+- `src/lobby.js` the computer and job board, `src/net.js` rooms (free PeerJS matchmaking, `?peer=host:port` for your own), `src/mates.js` who you know
+- `src/tools.js` tools, jets, particles, `src/sheet.js` clipboard and nametags, `src/ui.js` tool ring, `src/tutorial.js` first-day notes
+- `art/world/` Blender scripts for the maps: `kit.py` modelling, `m_*.py` one per map, `tex.py` materials, `bake.py` light, `reach.mjs` which dirt can be reached. `art/` has the monkey, props and sounds
 
-three.js and PeerJS are MIT licensed. Archivo and Nanum Pen Script are under the SIL Open Font License.
+three.js, three-mesh-bvh, PeerJS and GorillaLocomotion are MIT licensed. Archivo, Fredoka, VT323 and Nanum Pen Script are under the SIL Open Font License.
 
 ## Sounds
 Every sound is cut from public domain (CC0) field recordings on Freesound, listed in `assets/sfx/CREDITS.txt`. `art/sfx.py` does the cutting.
