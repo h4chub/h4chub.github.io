@@ -4,6 +4,7 @@
 name: Spotless APK
 on:
   workflow_dispatch:
+  push: { branches: [main], paths: [spotless-android/**] }
 permissions:
   contents: write
   pages: write
@@ -56,8 +57,11 @@ jobs:
       - name: Build
         run: |
           bubblewrap update --skipVersionUpgrade
+          python3 patch.py
           bubblewrap build
           mv app-release-signed.apk Spotless.apk
+          "$ANDROID_HOME"/build-tools/*/aapt2 dump badging Spotless.apk 2>/dev/null | grep -E "^package|uses-permission|native-code" | sort -u || true
+          ls -l Spotless.apk
           rm android.keystore
       - name: Publish
         env: { GH_TOKEN: "${{ github.token }}" }
