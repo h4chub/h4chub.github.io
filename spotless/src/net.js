@@ -26,10 +26,10 @@ export class Net {
     this.close(); const me = ++this.try, stale = () => { if (me !== this.try) throw Object.assign(new Error('Cancelled'), { quiet: 1 }); };
     await relay(); stale();
     for (let n = 1; n < 40; n++) {
-      const room = code === PUBLIC ? PUBLIC + '-' + n : code; note(code === PUBLIC ? (n > 1 ? 'That one is full, trying the next' : 'Finding people') : 'Knocking on ' + room);
+      const pub = code.startsWith(PUBLIC), room = pub ? code + '-' + n : code; note(pub ? (n > 1 ? 'That one is full, trying the next' : 'Finding people') : 'Knocking on ' + room);
       for (let t = 0; t < 3; t++) {
         try { await this.claim(room); stale(); return null; } catch (e) { if (me !== this.try) stale(); if (e.type !== 'unavailable-id') throw nice(e); }
-        try { const m = await this.join(room); stale(); return m; } catch (e) { stale(); if (e.full) { if (code === PUBLIC) break; throw e; } if (e.type !== 'peer-unavailable' && t === 2) { if (code === PUBLIC) break; throw nice(e); } await wait(700); } // the last owner may be just leaving
+        try { const m = await this.join(room); stale(); return m; } catch (e) { stale(); if (e.full) { if (pub) break; throw e; } if (e.type !== 'peer-unavailable' && t === 2) { if (pub) break; throw nice(e); } await wait(700); } // the last owner may be just leaving
       }
     }
     throw new Error('Every public room is full');

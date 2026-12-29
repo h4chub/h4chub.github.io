@@ -1,4 +1,4 @@
-// Runs before anything else on the page, on purpose. When Spotless is opened as an app the headset shows its loading screen
+// Runs before anything else on the page, on purpose. When Grimps is opened as an app the headset shows its loading screen
 // until the page starts VR, and it only allows that for a few seconds after the icon is tapped. So ask first, load the game after.
 // The website host lets a headset keep old files for ten minutes. version.json is always fetched fresh and says which copy of every file is current,
 // so an update is there the next time the game opens. FILE('assets/x') is that file's current address.

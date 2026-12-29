@@ -8,7 +8,7 @@ export const FUR = ['#f07a12', '#2f6bff', '#e63a94', '#58b52a', '#ffc81f', '#8a4
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion(), M4 = () => new THREE.Matrix4();
 const uni = {}; for (const k of ['uSun', 'uSunC', 'uSky', 'uGround', 'uLamp', 'uLampC', 'uFogC', 'uFogD', 'uGrime', 'uSlime', 'uTime']) uni[k] = env[k];
 // what a skin does to your colour. rgb, and how shiny it is
-export const PATTERN = `
+export const PATTERN = `uniform float uTime;
 float ph(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
 float pn(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);vec2 e=vec2(0.,1.);return mix(mix(mix(ph(i),ph(i+e.yxx),f.x),mix(ph(i+e.xyx),ph(i+e.yyx),f.x),f.y),mix(mix(ph(i+e.xxy),ph(i+e.yxy),f.x),mix(ph(i+e.xyy),ph(i+e.yyy),f.x),f.y),f.z);}
 vec4 pattern(vec3 p,vec3 c,float id){
@@ -21,6 +21,8 @@ vec4 pattern(vec3 p,vec3 c,float id){
   if(id<5.5) return vec4(p.x>0.?c:vec3(1.)-c*.92,0.);
   if(id<6.5) return vec4(vec3(1.,.62,.13)*(.75+.1*pn(p*40.)),.9);
   if(id<7.5) return vec4(c*.12+.01,.75);
+  if(id>9.5){ float r=0.,x=abs(p.x),y=p.y; if(x<.13){ r=max(r,step(-.06,-abs(p.x)-.045)*step(y,-.12)*step(.35,fract(y*24.))); float q=y*17.+x*3.; r=max(r,step(y,-.2)*step(-.37,y)*step(.42,fract(q))*step(x,.105)*step(p.z,.14)); } if(x>.15){ float b=smoothstep(.026,.02,abs(p.z-.055))*step(.12,fract(x*4.2)); r=max(r,b); } if(y>-.1&&x<.16){ float e=length(vec2(x-.045,y-.024)); r=max(r,step(.03,e)*step(e,.2)*step(p.z,.02)*step(y,.13)); r*=step(.012,length(vec2(x*1.4,y+.014))); r*=1.-step(y,-.04)*step(-.075,y)*step(.5,fract(p.x*46.))*step(x,.06); } return vec4(mix(vec3(.03,.032,.045),vec3(.93,.9,.8),r),.12); }
+  if(id>8.5){ float n1=pn(p*vec3(15.,11.,15.)+vec3(0.,-uTime*.16,0.)),n2=pn(p*31.+3.),v=abs(n1*.75+n2*.25-.5); float h=smoothstep(.09,.0,v); vec3 q=mix(vec3(.05,.035,.035),vec3(1.7,.42,.05),h); return vec4(q+vec3(1.,.75,.2)*smoothstep(.03,0.,v)*.8,.15); }
   float a=atan(p.x,p.z-.05)*6.+p.x*34., d=.055*pn(vec3(floor(a)*3.7,1.,2.))+.05*sin(a*3.1416*2.)*.25; float arm=step(.16,abs(p.x)); float y=arm>.5?abs(p.x)-.3:p.y+.02; return vec4(mix(w,c,smoothstep(-.004,.004,(arm>.5?-1.:1.)*(y+d-(arm>.5?.0:.0)))),.25);
 }`;
 export const OILY = 'if(uPat>6.5&&uPat<7.5) c+=(.5+.5*cos(6.283*(f*1.3+vR.y*2.4+pn(vR*7.)*.9+vec3(0.,.33,.67))))*.55*(.4+f); if(uPat>5.5&&uPat<6.5) c+=vec3(1.,.8,.4)*smoothstep(.35,.95,reflect(-V,N).y)*.55;';
@@ -44,7 +46,7 @@ void main(){
   if(uGloved>.5) transformed+=n*(.0032*smoothstep(.43,.475,vG)+.007*exp(-pow((vG-.482)/.012,2.)));
   transformed+=n*(fo*(.008+.05*lump*lump)*(abs(position.x)>.48?.5:1.)); vec4 w=modelMatrix*vec4(transformed,1.); vW=w.xyz; vN=mat3(modelMatrix)*n; gl_Position=projectionMatrix*viewMatrix*w;
 }`, FRAG = `
-uniform sampler2D uTex; uniform vec3 uFur,uSkin,uDark,uSun,uSunC,uSky,uGround,uLamp,uLampC,uFogC; uniform vec3 uGrime,uSlime; uniform vec3 uGlove; uniform float uFogD,uSelf,uTime,uShine,uPat,uGloved; varying float vG; varying vec3 vK; varying vec2 vUv; varying vec3 vW,vN,vR;
+uniform sampler2D uTex; uniform vec3 uFur,uSkin,uDark,uSun,uSunC,uSky,uGround,uLamp,uLampC,uFogC; uniform vec3 uGrime,uSlime; uniform vec3 uGlove; uniform float uFogD,uSelf,uShine,uPat,uGloved; varying float vG; varying vec3 vK; varying vec2 vUv; varying vec3 vW,vN,vR;
 float h3(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
 float n3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);vec2 e=vec2(0.,1.);return mix(mix(mix(h3(i),h3(i+e.yxx),f.x),mix(h3(i+e.xyx),h3(i+e.yyx),f.x),f.y),mix(mix(h3(i+e.xxy),h3(i+e.yxy),f.x),mix(h3(i+e.xyy),h3(i+e.yyy),f.x),f.y),f.z);}
 vec3 bump(vec3 N,float h){vec3 x=dFdx(vW),y=dFdy(vW),a=cross(y,N),b=cross(N,x);float d=dot(x,a);return normalize(abs(d)*N-sign(d)*(dFdx(h)*a+dFdy(h)*b));}
@@ -124,7 +126,7 @@ export class Ape {
       const bone = (from, to, rest, out) => { const u = X.subVectors(to, from).normalize().clone(), po = P.clone().addScaledVector(u, -P.dot(u)).normalize(); out.setFromRotationMatrix(basis(u, po).multiply(a.inv)); return out; };
       bone(S, E, a.S, q1); set(a.b, carry(m, a.S, S, q1)); bone(E, W, a.E, q2); set(a.b + 1, carry(m, a.E, E, q2)); q3.copy(hqq).multiply(a.hr);
       const rel = q2.clone().invert().multiply(q3), dot = rel.x * a.d.x + rel.y * a.d.y + rel.z * a.d.z, tw = Q().set(a.d.x * dot, a.d.y * dot, a.d.z * dot, rel.w); if (tw.lengthSq() < 1e-6) tw.identity(); else tw.normalize(); if (tw.w < 0) tw.set(-tw.x, -tw.y, -tw.z, -tw.w); set(a.b + 2, carry(m, a.W, W, q2.clone().multiply(Q().slerp(tw, .6))));
-      const hm = carry(m, a.W, W, q3).clone(); set(a.b + 3, hm); const want = h?.curl || (h ? h.fist ? FIST : OPEN : LOOSE), c = a.curl, kk = Math.min(1, dt * 24); for (let i = 0; i < 5; i++) c[i] += (want[i] - c[i]) * kk;
+      const hm = carry(m, a.W, W, q3).clone(); set(a.b + 3, hm); const want = this.fists ? FIST : h?.curl || (h ? h.fist ? FIST : OPEN : LOOSE), c = a.curl, kk = Math.min(1, dt * 24); for (let i = 0; i < 5; i++) c[i] += (want[i] - c[i]) * kk;
       const about = (p, ang, axis = a.ax) => M4().makeTranslation(p.x, p.y, p.z).multiply(M4().makeRotationAxis(axis, ang)).multiply(M4().makeTranslation(-p.x, -p.y, -p.z));
       for (let i = 0; i < 4; i++) { const f1 = hm.clone().multiply(about(a.kn, -1.35 * c[i])); set(a.b + 4 + i * 2, f1); set(a.b + 5 + i * 2, f1.multiply(about(a.md, -1.75 * c[i]))); }
       const t1 = hm.clone().multiply(about(a.th, -.95 * c[4] * a.s, a.d)).multiply(about(a.th, -.12 * c[4])); set(a.b + 12, t1); set(a.b + 13, t1.multiply(about(a.t2, -.42 * c[4])));

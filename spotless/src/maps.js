@@ -25,6 +25,10 @@ export const DONE = .07; // a job counts as finished with this much of its dirt 
 
 // Light for things that move. The maps themselves are baked.
 const MOOD = {
+  crew: { sun: [.1, 1, .4], sunC: '#c9b59a', sky: '#dcdcd6', ground: '#8f8a80', lamp: [0, 2.4, 0], lampC: ['#ffeccf', 1.1] },
+  ring: { sun: [.1, 1, .4], sunC: '#d9a27c', sky: '#cbb8ac', ground: '#6e5a54', lamp: [0, 2.4, 0], lampC: ['#ffd9a8', 1.3] },
+  roof: { sun: [.75, .55, .42], sunC: '#ffa468', sky: '#a59acb', ground: '#6a5a72', lamp: [0, 3, -1], lampC: ['#ffc878', .6] },
+  bath: { sun: [.45, .8, -.6], sunC: '#fff3dc', sky: '#e2f0ee', ground: '#a9c2bf', lamp: [0, 9, 0], lampC: ['#ffffff', .5] },
   lobby: { sun: [.1, 1, .5], sunC: '#c9ae86', sky: '#d9d3c4', ground: '#8f8a80', lamp: [0, 2.4, -1], lampC: ['#ffe2b8', 1.2] },
   pool: { sun: [.28, .7, -.7], sunC: '#fff0cf', sky: '#cfe9ee', ground: '#8fb9bd', lamp: [0, 4, 0], lampC: ['#ffffff', .6] },
   garage: { sun: [-.2, .8, .6], sunC: '#d9a77c', sky: '#c3c2c4', ground: '#807a74', lamp: [0, 2.6, 0], lampC: ['#eef3ff', 1.3] },

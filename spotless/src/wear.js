@@ -7,16 +7,16 @@ import { sfx } from './audio.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), M4 = () => new THREE.Matrix4();
 // in the order they stand on the shelves. A number in someone's look is the place in the list plus one, so only ever add to the end
 export const GOODS = {
-  hat: [['hard', 'Hard hat'], ['shower', 'Shower cap'], ['bucket', 'Bucket'], ['cone', 'Cone'], ['beanie', 'Beanie'], ['cap', 'Cap'], ['crown', 'Crown'], ['chef', 'Chef'], ['duck', 'Duck'], ['prop', 'Propeller'], ['cans', 'Headphones'], ['plunger', 'Plunger']],
-  face: [['goggles', 'Goggles'], ['shades', 'Shades'], ['specs', 'Specs'], ['stars', 'Star specs'], ['mask', 'Dust mask'], ['nose', 'Clown nose'], ['tash', 'Moustache'], ['snorkel', 'Snorkel']],
-  body: [['hivis', 'Hi-vis'], ['apron', 'Apron'], ['bow', 'Bow tie'], ['scarf', 'Scarf'], ['chain', 'Chain'], ['cape', 'Cape'], ['tanks', 'Soap tanks'], ['belt', 'Tool belt']],
-  hand: [['glove', 'Rubber gloves', '#ffc81f'], ['glove', 'Cartoon gloves', '#fbf8f0'], ['glove', 'Pink gloves', '#ff6fae'], ['watch', 'Watch'], ['sweat', 'Sweatbands'], ['beads', 'Beads']],
-  skin: [['1', 'Tiger'], ['2', 'Cow'], ['3', 'Camo'], ['4', 'Checkers'], ['5', 'Half and half'], ['6', 'Gold'], ['7', 'Oil slick'], ['8', 'Dipped']] };
+  hat: [['hard', 'Hard hat'], ['shower', 'Shower cap'], ['bucket', 'Bucket'], ['cone', 'Cone'], ['beanie', 'Beanie'], ['cap', 'Cap'], ['crown', 'Crown'], ['chef', 'Chef'], ['duck', 'Duck'], ['prop', 'Propeller'], ['cans', 'Headphones'], ['plunger', 'Plunger'], ['cowboy', 'Cowboy'], ['topper', 'Top hat'], ['viking', 'Viking'], ['wizard', 'Wizard'], ['bunny', 'Bunny ears'], ['cat', 'Cat ears'], ['dog', 'Dog ears'], ['brim', 'Bucket hat'], ['santa', 'Santa']],
+  face: [['goggles', 'Goggles'], ['shades', 'Shades'], ['specs', 'Specs'], ['stars', 'Star specs'], ['mask', 'Dust mask'], ['nose', 'Clown nose'], ['tash', 'Moustache'], ['snorkel', 'Snorkel'], ['buck', 'Buck teeth'], ['patch', 'Eye patch'], ['wraps', 'Bandages'], ['mono', 'Monocle']],
+  body: [['hivis', 'Hi-vis'], ['apron', 'Apron'], ['bow', 'Bow tie'], ['scarf', 'Scarf'], ['chain', 'Chain'], ['cape', 'Cape'], ['tanks', 'Soap tanks'], ['belt', 'Tool belt'], ['suit', 'The boss'], ['pack', 'Backpack'], ['floaty', 'Swim ring'], ['nanas', 'Banana belt']],
+  hand: [['glove', 'Rubber gloves', '#ffc81f'], ['glove', 'Cartoon gloves', '#fbf8f0'], ['glove', 'Pink gloves', '#ff6fae'], ['watch', 'Watch'], ['sweat', 'Sweatbands'], ['beads', 'Beads'], ['boxer', 'Boxing gloves'], ['spikes', 'Spiked cuffs']],
+  skin: [['1', 'Tiger'], ['2', 'Cow'], ['3', 'Camo'], ['4', 'Checkers'], ['5', 'Half and half'], ['6', 'Gold'], ['7', 'Oil slick'], ['8', 'Dipped'], ['9', 'Lava'], ['10', 'Skeleton']] };
 export const SLOTS = Object.keys(GOODS), BARE = { hat: 0, face: 0, body: 0, hand: 0, skin: 0 };
 let kit = {};
 export async function loadWear() { const g = await new GLTFLoader().loadAsync(FILE('assets/wear.glb')); for (const o of [...g.scene.children]) { kit[o.name] = o; const m = o.material; m.vertexColors = true; m.side = THREE.DoubleSide; m.envMapIntensity = m.name === 'metal' ? 1 : .55; if (/_g$/.test(o.name)) { o.material = m.clone(); o.material.transparent = true; o.material.opacity = { stars_g: .85, specs_g: .14 }[o.name] || .36; o.material.depthWrite = false; } } }
 const parts = id => Object.keys(kit).filter(k => k.startsWith(id + '_')).map(k => { const m = new THREE.Mesh(kit[k].geometry, kit[k].material); m.name = k; return m; });
-const model = id => { const g = new THREE.Group(); for (const m of parts(id)) { if (m.name === 'prop_s') { m.position.set(0, .243, .056); g.spin = m; } g.add(m); } return g; };
+export const model = id => { const g = new THREE.Group(); for (const m of parts(id)) { if (m.name === 'prop_s') { m.position.set(0, .243, .056); g.spin = m; } g.add(m); } return g; };
 // your look as eight characters, so it can go with every pose: three colour digits and one per slot
 export const pack = (rgb, on) => rgb.join('') + SLOTS.map(s => (on[s] || 0).toString(36)).join('');
 export const unpack = s => /^\d{3}[0-9a-z]{5}$/.test(s) ? { rgb: [...s.slice(0, 3)].map(Number), on: Object.fromEntries(SLOTS.map((k, i) => { const n = parseInt(s[3 + i], 36); return [k, n <= GOODS[k].length ? n : 0]; })) } : null;
@@ -28,7 +28,7 @@ export function dress(ape, look) {
   const key = look && pack(look.rgb, look.on); if (!look || ape.look === key) return; ape.look = key; ape.tint(colorOf(look.rgb)); const w = ape.wearing ||= {}; for (const k in w) { w[k].removeFromParent(); delete w[k]; } ape.spin = null; ape.follow = [];
   const on = look.on, id = s => GOODS[s][on[s] - 1]; ape.skin(on.skin ? +id('skin')[0] : 0); ape.hatted(!!on.hat && !ape.self && id('hat')[0] !== 'cans'); const gl = on.hand && id('hand')[0] === 'glove' ? id('hand')[2] : null; ape.gloves(gl);
   if (!ape.self) { for (const s of ['hat', 'face']) if (on[s]) { w[s] = model(id(s)[0]); ape.head.add(w[s]); if (w[s].spin) ape.spin = w[s].spin; } if (on.body) { const g = w.body = model(id('body')[0]); g.matrixAutoUpdate = false; ape.root.add(g); ape.follow.push([g, 0, 0]); } }
-  if (on.hand && !gl) for (const a of ape.side) { const g = w['hand' + a.s] = model(id('hand')[0]); g.matrixAutoUpdate = false; ape.root.add(g); ape.follow.push([g, a.b + 2, a.s < 0]); }
+  if (on.hand && !gl) for (const a of ape.side) { const g = w['hand' + a.s] = model(id('hand')[0]); g.matrixAutoUpdate = false; ape.root.add(g); ape.follow.push([g, a.b + (id('hand')[0] === 'boxer' ? 3 : 2), a.s < 0]); } ape.fists = !!on.hand && id('hand')[0] === 'boxer';
 }
 
 // ---------- the dressing rooms ----------

@@ -174,5 +174,50 @@
   "files": [
    "night.mp3"
   ]
+ },
+ "boom": {
+  "files": [
+   "boom1.mp3",
+   "boom2.mp3",
+   "boom3.mp3",
+   "boom4.mp3"
+  ]
+ },
+ "crack": {
+  "files": [
+   "crack1.mp3",
+   "crack2.mp3",
+   "crack3.mp3",
+   "crack4.mp3"
+  ]
+ },
+ "fuse": {
+  "loop": [
+   0.25,
+   4.6
+  ],
+  "files": [
+   "fuse.mp3"
+  ]
+ },
+ "splash": {
+  "files": [
+   "splash1.mp3",
+   "splash2.mp3"
+  ]
+ },
+ "clang": {
+  "files": [
+   "clang1.mp3",
+   "clang2.mp3",
+   "clang3.mp3"
+  ]
+ },
+ "whoosh": {
+  "files": [
+   "whoosh1.mp3",
+   "whoosh2.mp3",
+   "whoosh3.mp3"
+  ]
  }
 }

@@ -10,8 +10,8 @@ def crate(k, x, y, z, s=.5, ry=0, tint='#dfb27a'):
         for a in (-1, 1): k.box(0, yy, a * (s / 2 - t), s - .1, t * 2, t * 2, WOOD, tint, .012); k.box(a * (s / 2 - t), yy, 0, t * 2, t * 2, s - .1, WOOD, tint, .012)
     for a in (-1, 1): k.box(0, s / 2, a * (s / 2 - .022), s * 1.16, .07, .03, WOOD, tint, .008, rot=(0, 0, PI / 4))
     return k.home()
-def tyre(k, x, y, z, r=.36, w=.22, rot=None, hub=None):
-    k.put(x, y, z, *(rot or (0, 0, 0))); pr = [(r * .6, -w / 2 + .02), (r * .66, -w / 2), (r * .9, -w / 2), (r * .98, -w / 2 + .03), (r, -w / 2 + .07), (r, w / 2 - .07), (r * .98, w / 2 - .03), (r * .9, w / 2), (r * .66, w / 2), (r * .6, w / 2 - .02), (r * .6, -w / 2 + .02)]; k.lathe(0, 0, 0, pr, ROUGH, RUBBER, 28)
+def tyre(k, x, y, z, r=.36, w=.22, rot=None, hub=None, M=None):
+    k.put(x, y, z, *(rot or (0, 0, 0))); k.M = M or k.M; pr = [(r * .6, -w / 2 + .02), (r * .66, -w / 2), (r * .9, -w / 2), (r * .98, -w / 2 + .03), (r, -w / 2 + .07), (r, w / 2 - .07), (r * .98, w / 2 - .03), (r * .9, w / 2), (r * .66, w / 2), (r * .6, w / 2 - .02), (r * .6, -w / 2 + .02)]; k.lathe(0, 0, 0, pr, ROUGH, RUBBER, 28)
     if hub: k.lathe(0, 0, 0, [(r * .61, -w / 2 + .03), (r * .61, w / 2 - .05), (r * .56, w / 2 - .06), (r * .3, -.02), (0, -.02)], METAL, hub, 28); k.lathe(0, w / 2 - .1, 0, [(r * .2, -.05), (r * .2, .03), (r * .16, .045), (0, .05)], METAL, STEEL, 16)
     return k.home()
 def barrel(k, x, z, tint='#2e6fb7', y=0, r=.29, h=.86, ry=0):
@@ -83,7 +83,7 @@ def van(k, x, z, ry=0, body=Y, top=WHITE, doors=0., name='SPOTLESS', sub='CLEANI
         for i in range(5): k.box(-1.25 + i * .45, 1.925, 0, .035, .03, 1.1, METAL, STEEL, .008)
     k.on(jobs[1]); B = k.M.copy()
     for cx in (-1.08, 1.12):
-        for s in (-1, 1): p = B @ Vec((cx, .34, s * (W / 2 - .13))); tyre(k, p.x, p.y, p.z, .34, .22, (ry, s * PI / 2, 0), WHITE)
+        for s in (-1, 1): tyre(k, 0, 0, 0, .34, .22, None, WHITE, B @ Mat.Translation((cx, .34, s * (W / 2 - .13))) @ RM((s * PI / 2, 0, 0)))
     return k.home()
 
 def sofa(k, x, z, ry=0, tint='#c8432f', w=1.7, job=None):
@@ -96,3 +96,26 @@ def pennants(k, a, b, n, sag, tints):
     k.ghost = 1; a, b = Vec(a), Vec(b); at = lambda t: a.lerp(b, t) - Vec((0, sag * 4 * t * (1 - t), 0)); k.tube([at(i / 16) for i in range(17)], .004, PAINT, INK, 4); d = (b - a).normalized(); ry = math.atan2(-d.z, d.x)
     for i in range(n): p = at((i + .5) / n); k.put(p.x, p.y, p.z, ry); k.prism([(-.085, 0), (0, -.2), (.085, 0)], .006, PAINT, tints[i % len(tints)], 0); k.home()
     k.ghost = 0; return k
+# the computer everyone types on. The screen and keys are live, so this is only the shell. Sits at z=-2.35
+def desk(k):
+    # ---- the computer: a chunky desk at monkey height ----
+    k.put(0, 0, -2.35); k.box(0, .15, -.02, 1.5, .3, .7, WOOD, '#cf9c66', .03); k.box(0, .325, 0, 1.66, .05, .82, WOOD, '#e8bb84', .018); [k.box(s * .52, .15, .34, .4, .2, .02, WOOD, '#e8bb84', .012) for s in (-1, 1)]; [k.ball(s * .52, .15, .365, .022, METAL, STEEL, 10) for s in (-1, 1)]
+    k.box(0, .74, -.17, .86, .68, .5, PAINT, '#e9dfc4', .06, seg=4); k.box(0, .74, -.42, .6, .5, .2, PAINT, '#ddd2b4', .05, seg=3); k.box(0, .765, .075, .74, .54, .03, PAINT, '#cfc3a3', .03, seg=3); k.box(0, .775, .087, .655, .45, .02, PAINT, '#101a14', .02, seg=3) # screen sits at z=.098
+    k.box(.31, .445, .082, .09, .022, .02, PAINT, '#d8362a', .005); [k.box(-.3 + i * .05, .445, .082, .03, .014, .012, PAINT, INK, .003) for i in range(5)]
+    [k.box(s * .445, .9 - i * .035, -.18, .012, .014, .3, PAINT, '#a99e80', .003) for i in range(8) for s in (-1, 1)]
+    k.box(-.62, .47, -.12, .2, .24, .3, PAINT, '#e9dfc4', .03, seg=3); k.box(-.62, .53, .035, .15, .014, .012, PAINT, INK, .003); k.box(-.62, .44, .035, .06, .03, .014, PAINT, '#58b52a', .006)
+    k.ghost = 1; k.box(0, .372, .27, .94, .045, .32, PAINT, '#d6cbab', .018, seg=3, rot=(.12, 0, 0)) # keyboard tray, keys are live
+    k.ghost = 0
+    k.home(); bucket(k, .66, .35, -2.46, .62, '#3aa0d8'); sponge(k, .7, .35, -2.22, .7, .4); [k.cyl(.64 + i * .02, .5 + abs(i) * .02, -2.46 + i * .01, .006, .26, PAINT, c, 6, rot=(.1 * i, 0, -.12 * i)) for i, c in ((-1, '#d8362a'), (0, '#1d3fbf'), (1, INK))]
+    k.info.update(screen=[0, .775, -2.35 + .0985, .6, .4], keys=[0, .397, -2.08, .12])
+# a big framed picture with a button under it, on the wall behind the kit's transform. Returns nothing: the game draws the picture
+def vote_board(k, x, tint='#a87f55', btn=Y): k.box(x, 1.42, .035, 1.36, 1.02, .07, WOOD, tint, .025); k.box(x, 1.42, .074, 1.2, .86, .012, PAINT, WHITE, .004); k.box(x, .6, .09, .5, .34, .18, METAL, btn, .03, seg=3); k.lathe(x, .6, .18, [(.135, 0), (.135, .015), (.125, .022), (.118, .015)], METAL, INK, 26, rot=(PI / 2, 0, 0))
+# somewhere to climb into: a drum with a door-sized gap, open towards the kit's +Z
+def pod(k, x, z, ry, c, glow, r=.82, h=2.15):
+    k.put(x, 0, z, ry); g = .78; a0, a1 = PI / 2 + g, PI / 2 - g + 2 * PI
+    k.lathe(0, 0, 0, [(r + .1, 0), (r + .1, .05), (r + .06, .07), (0, .07)], METAL, INK, 40); k.lathe(0, .071, 0, [(r - .12, 0), (r - .12, .004), (r - .18, .004), (r - .18, 0)], PAINT, glow, 40, glow=1.6)
+    k.lathe(0, .06, 0, [(r, 0), (r + .05, .02), (r + .05, h - .02), (r, h), (r - .02, h - .02), (r - .02, .02), (r, 0)], METAL, c, 40, a0=a0, a1=a1, gloss=1.4)
+    for i in range(6): a = a0 + .2 + (a1 - a0 - .4) * i / 5; k.box(math.cos(a) * (r - .03), 1.1, math.sin(a) * (r - .03), .05, 1.7, .02, PAINT, glow, .008, rot=(0, -a + PI / 2, 0), glow=1.2)
+    k.lathe(0, h + .04, 0, [(0, 0), (r + .08, 0), (r + .1, .03), (r + .1, .12), (r + .02, .2), (r * .5, .27), (0, .29)], METAL, c, 40, gloss=1.4); k.lathe(0, h + .03, 0, [(0, 0), (r * .62, 0)], PAINT, glow, 30, glow=1.1)
+    for s in (-1, 1): a = PI / 2 + s * g; k.tube([(math.cos(a) * (r + .02), .06, math.sin(a) * (r + .02)), (math.cos(a) * (r + .02), h + .06, math.sin(a) * (r + .02))], .05, METAL, INK, 10)
+    k.home(); return k.point(x, 1.7, z, 9, glow, .15)

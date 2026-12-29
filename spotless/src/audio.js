@@ -40,11 +40,11 @@ export function voice(id, level, mod = 0) {
 // a pad changing direction: the wet part of scrubbing
 export function turnStroke(id, v) { v = clamp(v); if (id === 'sponge') play('squelch', { vol: .16 + v * .34, rate: 1.25 - v * .3, vary: .2 }); else play('squelch', { vol: .1 + v * .14, rate: 1.5, vary: .2 }); }
 // ---------- places ----------
-const ROOMS = { lobby: [.9, .13, 4200], pool: [2.7, .42, 4200], garage: [1.1, .2, 3200], diner: [.55, .13, 5200] };
+const ROOMS = { lobby: [.9, .13, 4200], crew: [1, .16, 4000], ring: [1.1, .17, 3600], roof: [.6, .05, 5200], bath: [2.2, .3, 5200], pool: [2.7, .42, 4200], garage: [1.1, .2, 3200], diner: [.55, .13, 5200] };
 export function space(id) {
   place = id; if (!ctx) return; const r = ROOMS[id]; for (const k of ['rainout', 'night']) set(k, 0); if (!r) { wet.gain.setTargetAtTime(0, ctx.currentTime, .1); return; }
   const n = Math.floor(ctx.sampleRate * r[0]), b = ctx.createBuffer(2, n, ctx.sampleRate); for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); let y = 0; for (let i = 0; i < n; i++) { const t = i / n, k = Math.exp(-6.2 * t), a = Math.min(1, 2 * Math.PI * r[2] * (1 - t * .75) / ctx.sampleRate); y += ((Math.random() * 2 - 1) - y) * a; d[i] = i < 400 ? 0 : y * k; } } room.buffer = b; wet.gain.setTargetAtTime(r[1], ctx.currentTime, .2);
-  if (id === 'lobby') set('night', .012, 1, 5000, 1); if (id === 'garage') set('rainout', .07, 1, 900, 1); if (id === 'diner') { set('night', .02, 1, 7000, 1); set('rainout', .04, 1, 500, 1); }
+  if (id === 'lobby') set('night', .012, 1, 5000, 1); if (id === 'roof') set('night', .05, 1, 6000, 1); if (id === 'garage') set('rainout', .07, 1, 900, 1); if (id === 'diner') { set('night', .02, 1, 7000, 1); set('rainout', .04, 1, 500, 1); }
 }
 function ambient() { if (!ctx || (place !== 'pool' && place !== 'garage') || ctx.currentTime < nextDrip) return; nextDrip = ctx.currentTime + (place === 'pool' ? .7 : 2.5) + Math.random() * (place === 'pool' ? 3.4 : 7); play('drip', { vol: .05 + Math.random() * .1, rate: .75 + Math.random() * .5, echo: 1.6, pan: Math.random() * 1.8 - .9 }); }
 // ---------- moments ----------
@@ -57,5 +57,6 @@ export const sfx = {
   // gunk letting go: small bits blip, big ones land like a dropped pie
   plop: (k = .5, kind) => { const g = gunk(k); duck(.62 - g * .3); if (kind === 'm') return play('mud', { vol: .4 + g * .4, rate: 1.15 - g * .3, vary: .24 }); play('splat', { vol: .55 + g * .45, rate: 1.3 - g * .5, vary: .26 }); if (g > .45) play('mud', { vol: g * .5, rate: .95 - g * .2 }); play('squelch', { vol: .22, rate: 1.3, vary: .3 }); },
   shine: n => { const b = n % 8; duck(.35); ring(b, .02, .3); ring(b + 2, .1, .26); ring(b + 4, .18, .24); }, step: () => { ring(3, 0, .2); ring(5, .1, .2); }, finish: () => [0, 2, 4, 5, 7, 9, 10].forEach((n, i) => ring(n, i * .13, .32)), join: () => { ring(1, 0, .22); ring(4, .13, .22); }, leave: () => { ring(4, 0, .18); ring(1, .14, .18); },
+  boom: (v = 1, r = 1) => { duck(.4); play('boom', { vol: Math.min(1, v), rate: r, vary: .16, echo: 1.2 }); if (v > .5) play('crack', { vol: v * .4, rate: .9, vary: .3 }); }, clang: (v = 1) => play('clang', { vol: v * .7, vary: .24, echo: .8 }), whoosh: (v = 1) => play('whoosh', { vol: v * .8, vary: .2 }), splash: (v = 1) => play('splash', { vol: v, vary: .16, echo: 1.2 }), boing: (v = 1) => { play('slap', { vol: v * .8, rate: .5, vary: .2 }); play('bloop', { vol: v * .6, rate: .6, vary: .2 }); }, quack: (v = 1) => { for (let i = 0; i < 4; i++) play('bloop', { vol: v * .5, rate: 1.9, vary: .5, at: i * .09 }); }, bell: () => { ring(1, 0, .4); ring(1, .22, .4); ring(1, .44, .42); }, fuse: v => { if (ctx) set('fuse', v * .55, 1 + v * .25); },
   bad: () => { play('slap', { vol: .5, rate: .6 }); play('slap', { vol: .5, rate: .55, at: .13 }); },
 };

@@ -41,8 +41,8 @@ void main(){
   vec3 px=dFdx(vW), py=dFdy(vW);
   #ifdef MAP
     vec2 dx=dFdx(vT), dy=dFdy(vT); vec3 r1=cross(py,N), r2=cross(N,px), T=r1*dx.x+r2*dy.x, B=r1*dx.y+r2*dy.y; float iv=inversesqrt(max(max(dot(T,T),dot(B,B)),1e-12));
-    float far=length(cameraPosition-vW); vec3 q=vec3(.5,.5,.55); if(far<5.&&uLow<.5){ q=texture(uNrm,vec3(vT,vM.x)).xyz; vec2 k=(q.xy*2.-1.)*smoothstep(5.,3.,far); N=normalize(N+(T*k.x+B*k.y)*iv*.6); } gl=q.z*vM.y;
-    vec3 al=texture(uCol,vec3(vT,vM.x)).rgb*vC; vec3 e=texture2D(uLight,vL).rgb; e=e*e*uRange; L=e*uExpo;
+    float far=length(cameraPosition-vW); vec3 q=vec3(.5,.5,.55); if(far<5.&&uLow<.5){ q=texture(uNrm,vec3(vT,vM.x)).xyz; vec2 k=(q.xy*2.-1.)*smoothstep(5.,3.,far); N=normalize(N+(T*k.x+B*k.y)*iv*.42); } gl=q.z*vM.y;
+    vec3 al=mix(textureLod(uCol,vec3(vT,vM.x),6.).rgb,texture(uCol,vec3(vT,vM.x)).rgb,.7)*vC; vec3 e=texture2D(uLight,vL).rgb; e=e*e*uRange; L=e*uExpo;
     vec3 l0=normalize(uLamp[0].xyz-vW+vec3(0.,.6,0.)), l1=normalize(uLamp[1].xyz-vW+vec3(0.,.6,0.)); float sh=1.+(dot(N,l0+l1)-dot(Ng,l0+l1))*.75; b=al*L*clamp(sh,.25,2.);
   #endif
   // dirt

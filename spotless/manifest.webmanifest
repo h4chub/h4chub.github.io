@@ -1,7 +1,7 @@
 {
-  "name": "Spotless",
-  "short_name": "Spotless",
-  "description": "A mixed reality cleaning game for Meta Quest.",
+  "name": "Grimps",
+  "short_name": "Grimps",
+  "description": "Clean up together, or knock each other off a roof with barrels.",
   "id": "/spotless/",
   "start_url": "/spotless/?app=1",
   "scope": "/spotless/",

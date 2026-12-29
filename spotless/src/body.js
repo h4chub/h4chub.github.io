@@ -45,9 +45,11 @@ export class Body {
   }
   turn(deg, rig, head) { const r = deg * Math.PI / 180, Y = V(0, 1, 0); rig.position.sub(head).applyAxisAngle(Y, r).add(head); rig.rotation.y += r; this.avg.applyAxisAngle(Y, r); this.vel.applyAxisAngle(Y, r); for (const h of this.hist) h.d.applyAxisAngle(Y, r); for (const h of this.top) h.v.applyAxisAngle(Y, r); for (const h of this.hands) h.on = h.touch = false; this.lastPos.sub(head).applyAxisAngle(Y, r).add(head); }
   pause(head, rig) { this.vel.set(0, 0, 0); this.hist.length = this.top.length = 0; this.lastHead.copy(head); this.lastPos.copy(rig.position); for (const h of this.hands) h.on = h.touch = false; }
+  // blown off your feet: hands hold nothing for a moment
+  fling(v, t = .32) { this.vel.multiplyScalar(.25).add(v); this.stun = t; this.grounded = false; this.hist.length = this.top.length = 0; for (const h of this.hands) h.on = h.touch = false; }
   // o: {rig, head, hands:[Vector3|null x2] (where the controllers really are), dt, walk, jump}. Moves rig and head.
   update(o, onTouch) {
-    const { rig, head } = o, dt = Math.min(o.dt, .033), S = this.S, H = this.hands, cur = [0, 1].map(i => { const c = o.hands?.[i]; if (!c) { H[i].on = H[i].touch = false; return null; } const v = c.clone(); const d = v.clone().sub(head), l = d.length(); if (l > MAXARM) v.copy(head).addScaledVector(d, MAXARM / l);
+    if (this.stun > 0) { this.stun -= o.dt; o = { ...o, hands: [null, null] }; } const { rig, head } = o, dt = Math.min(o.dt, .033), S = this.S, H = this.hands, cur = [0, 1].map(i => { const c = o.hands?.[i]; if (!c) { H[i].on = H[i].touch = false; return null; } const v = c.clone(); const d = v.clone().sub(head), l = d.length(); if (l > MAXARM) v.copy(head).addScaledVector(d, MAXARM / l);
       // a hand that comes back into play may be on the wrong side of the floor or a wall. Reach for it from the head, stop at what's in the way, and ease the difference out
       if (!H[i].on) { H[i].on = true; H[i].soft.set(0, 0, 0); H[i].last.copy(this.slide(head, HAND, V().subVectors(v, head), true, M) ? M : v); H[i].soft.subVectors(H[i].last, v); } const k = H[i].soft.length(); if (k > 1e-4) { H[i].soft.multiplyScalar(Math.max(0, k - .9 * dt) / k); v.add(H[i].soft); } return v; }), at = i => cur[i], col = [false, false], first = [V(), V()], was = H.map(h => h.touch), sp = H.map((h, i) => cur[i] ? h.last.distanceTo(cur[i]) / dt : 0);
     if (dt <= 0) return;
@@ -70,7 +72,7 @@ export class Body {
     this.hist.push({ d: V().subVectors(rig.position, this.lastPos), t: dt }); this.lastPos.copy(rig.position); let T = 0, n = this.hist.length; this.avg.set(0, 0, 0); while (n > 0 && T < WINDOW) { const h = this.hist[--n]; this.avg.add(h.d); T += h.t; } this.hist.splice(0, n); this.avg.divideScalar(T);
     const touching = col[0] || col[1]; if (touching) {
       for (const h of this.top) h.t += dt; this.top.push({ v: this.avg.clone(), t: 0 }); while (this.top[0].t > MEMORY) this.top.shift(); let b = this.avg; for (const h of this.top) if (h.v.lengthSq() > b.lengthSq()) b = h.v; const l = b.length(); this.vel.set(0, 0, 0);
-      if (l > LIMIT) { this.vel.set(b.x * GO, Math.min(UP, b.y), b.z * GO).clampLength(0, FAST);
+      if (l > LIMIT) { const q = this.boost || 1; this.vel.set(b.x * GO * q, Math.min(UP * q, b.y * q), b.z * GO * q).clampLength(0, FAST * q);
         // a real shove off the ground lifts you even with your hands still down, once your arms slow and your body doesn't
         if (b.y > HOP && this.avg.y < b.y * .8 && [0, 1].every(i => !col[i] || H[i].n.y > .5)) col[0] = col[1] = false; } } else this.top.length = 0;
     for (const i of [0, 1]) if (col[i]) { const g = at(i).distanceTo(H[i].last); if (g > UNSTICK) { F.subVectors(at(i), head); const l = len(F); if (!S.sweep(head, F.divideScalar(l), HAND * PREC, l - HAND)) { H[i].last.copy(at(i)); col[i] = false; } } }

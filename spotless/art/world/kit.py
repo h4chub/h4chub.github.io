@@ -11,7 +11,7 @@ def rgb(h, k=1.): # '#rrggbb' to linear
     h = h.lstrip('#'); c = [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]; return tuple(min(1, (x / 12.92 if x <= .04045 else ((x + .055) / 1.055) ** 2.4) * k) for x in c)
 def RM(rot): return Euler(rot, 'YXZ').to_matrix().to_4x4() if rot else Mat.Identity(4)
 class Kit:
-    def __init__(s, name): s.name = name; s.P = []; s.F = []; s.UV = []; s.A = []; s.jobs = []; s.job = 0; s.M = Mat.Identity(4); s.lights = []; s.info = {}; s.ghost = 0
+    def __init__(s, name): s.name = name; s.P = []; s.F = []; s.UV = []; s.A = []; s.jobs = []; s.job = 0; s.M = Mat.Identity(4); s.lights = []; s.info = {}; s.ghost = 0; s.den = 1.; s.D = [] # den: how much light-map detail things get from here on
     def on(s, job): # everything after this belongs to a job; None means it never gets dirty
         if job is None: s.job = 0
         else:
@@ -33,7 +33,7 @@ class Kit:
                 else: u, v = ((c.z * -np.sign(L.x), c.y) if k == 0 else (c.x, c.z) if k == 1 else (c.x * np.sign(L.z), c.y)); 
                 if spin: u, v = v, -u
                 uvs.append((u / S * sc, v / S * sc))
-            s.F.append([base + i for i in ids]); s.UV.append(uvs); s.A.append((mat, t, s.job, gloss, glow, s.ghost))
+            s.F.append([base + i for i in ids]); s.UV.append(uvs); s.A.append((mat, t, s.job, gloss, glow, s.ghost)); s.D.append(s.den)
         bm.free(); return s
     # ---------- shapes ----------
     def box(s, x, y, z, w, h, d, mat, tint, r=.02, rot=None, seg=2, skip='', **k): # centre, size. skip: faces to leave out, e.g. 'y-' for the bottom
