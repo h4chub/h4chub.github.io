@@ -1,7 +1,7 @@
 # Builds the Quest APK. Run it from the Actions tab; it lands under Releases.
 # With no secrets it signs with a throwaway test key, which is fine for sideloading. For the Meta store, add two repo secrets first:
 # SPOTLESS_KEYSTORE (base64 of the keystore) and SPOTLESS_KEYSTORE_PASSWORD.
-name: Spotless APK
+name: Grimps APK
 on:
   workflow_dispatch:
   push: { branches: [main], paths: [spotless-android/**] }
@@ -59,9 +59,9 @@ jobs:
           bubblewrap update --skipVersionUpgrade
           python3 patch.py
           bubblewrap build
-          mv app-release-signed.apk Spotless.apk
-          "$ANDROID_HOME"/build-tools/*/aapt2 dump badging Spotless.apk 2>/dev/null | grep -E "^package|uses-permission|native-code" | sort -u || true
-          ls -l Spotless.apk
+          mv app-release-signed.apk Grimps.apk
+          "$ANDROID_HOME"/build-tools/*/aapt2 dump badging Grimps.apk 2>/dev/null | grep -E "^package|uses-permission|native-code" | sort -u || true
+          ls -l Grimps.apk
           rm android.keystore
       - name: What the platform library offers
         if: failure()
@@ -71,5 +71,7 @@ jobs:
       - name: Publish
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          gh release view spotless > /dev/null 2>&1 || gh release create spotless --title "Spotless for Quest" --notes "On your Quest, open this page in the headset browser, tap Spotless.apk below, then tap the finished download to install. Unknown Sources has to be allowed. It shows up in your Library under Unknown Sources. Backup: SideQuest, or adb install -r Spotless.apk"
-          gh release upload spotless Spotless.apk --clobber
+          gh release view spotless > /dev/null 2>&1 || gh release create spotless --title "Grimps for Quest" --notes "On your Quest, open this page in the headset browser, tap Grimps.apk below, then tap the finished download to install. Unknown Sources has to be allowed. It shows up in your Library under Unknown Sources. Backup: SideQuest, or adb install -r Grimps.apk"
+          gh release edit spotless --title "Grimps for Quest" --notes "On your Quest, open this page in the headset browser, tap Grimps.apk below, then tap the finished download to install. Unknown Sources has to be allowed. It shows up in your Library under Unknown Sources. Backup: SideQuest, or adb install -r Grimps.apk"
+          cp Grimps.apk Spotless.apk # links people already have keep working
+          gh release upload spotless Grimps.apk Spotless.apk --clobber
