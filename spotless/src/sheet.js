@@ -96,8 +96,8 @@ export function engrave(renderer, object, size = 300) {
 }
 // red rubber stamp with patchy ink
 let stampCv = null;
-export function stamp() {
-  if (stampCv) return stampCv; const c = stampCv = mk(820, 330), g = c.getContext('2d'), r = rng(12); g.strokeStyle = g.fillStyle = C.red; g.lineWidth = 14; g.strokeRect(14, 14, 792, 302); g.lineWidth = 5; g.strokeRect(34, 34, 752, 262); g.font = print(126, 900); g.textAlign = 'center'; g.letterSpacing = '-3px'; g.fillText('SPOTLESS', 410, 186); g.letterSpacing = '3px'; g.font = print(42, 800); g.fillText('INSPECTED ' + new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).toUpperCase(), 412, 262);
+export function stamp(word = 'SPOTLESS') {
+  if (stampCv?.word === word) return stampCv; const c = stampCv = mk(820, 330), g = c.getContext('2d'), r = rng(12); g.strokeStyle = g.fillStyle = C.red; g.lineWidth = 14; g.strokeRect(14, 14, 792, 302); g.lineWidth = 5; g.strokeRect(34, 34, 752, 262); g.font = print(126, 900); g.textAlign = 'center'; g.letterSpacing = '-3px'; c.word = word; g.fillText(word, 410, 186); g.letterSpacing = '3px'; g.font = print(42, 800); g.fillText('INSPECTED ' + new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).toUpperCase(), 412, 262);
   g.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 2600; i++) { g.globalAlpha = r() * .8; g.beginPath(); g.arc(r() * 820, r() * 330, r() * r() * 5.5, 0, 7); g.fill(); } return c;
 }
 // a player's name: the game's own lettering, white with a heavy outline, nothing behind it

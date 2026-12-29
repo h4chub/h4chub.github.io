@@ -1,0 +1,11 @@
+name = "spotless-names"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+[[d1_databases]]
+binding = "DB"
+database_name = "spotless-names"
+database_id = "ec6c2ffa-9128-4174-871f-0b6964eb3eee"
+[[ratelimits]]
+name = "LIMIT"
+namespace_id = "1002"
+simple = { limit = 30, period = 60 }

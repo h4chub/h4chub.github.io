@@ -50,3 +50,13 @@ three.js, three-mesh-bvh, PeerJS and GorillaLocomotion are MIT licensed. Archivo
 
 ## Sounds
 Every sound is cut from public domain (CC0) field recordings on Freesound, listed in `assets/sfx/CREDITS.txt`. `art/sfx.py` does the cutting.
+
+## Names, tips and playing against each other
+
+- **Names** are unique. `names/worker.js` runs on Cloudflare (`spotless-names`, with a small D1 database) and keeps the list. Everyone starts with a made-up name and gets one change, on the YOU page of the depot computer. Capitals, dots, dashes and 0/O or 1/I don't make a different name.
+- A player is a 12-character **backup code** kept on the headset (YOU, then BACKUP CODE). Only its hash is stored. Typing the code on another headset brings the name and tips back.
+- **Tips** are paid when a job or a round ends, by the minute, with a ceiling per job and per day. They buy more name changes and tool colors on the SHOP page. Clothes stay free. The game reports its own time, so the server never pays for more minutes than have really passed.
+- **GAME** page: just clean, cleaning race (3 minutes, most dirt wins) or mud fight (2.5 minutes, a point for covering someone's head and body). The clock is a watch on your free wrist. Needs two people in a room.
+- Rooms are peer to peer, so a modified copy of the game could still show a false name to others.
+- `?names=` in the address points at a different name list, or turns it off when empty.
+

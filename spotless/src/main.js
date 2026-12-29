@@ -2,7 +2,7 @@ import * as THREE from '../vendor/three.module.js';
 import { env } from './noise.js';
 import { Level, makeLevel, drawnRoom, fakeRoom, MAPS, DONE } from './maps.js';
 import { materials } from './world.js';
-import { TOOLS, TICK, toolIndex, toolModel, setHead, restHead, Jet, Particles } from './tools.js';
+import { TOOLS, TICK, toolIndex, toolModel, paintTool, setHead, restHead, Jet, Particles } from './tools.js';
 import { Wheel } from './ui.js';
 import { Clipboard, Page, C, print, wrap, tick, loop, scribble, tally, engrave, stamp, nametag } from './sheet.js';
 import { Mates, cleanName, isId, spaced, short } from './mates.js';
@@ -11,7 +11,9 @@ import { Net, deflate, inflate, MAX } from './net.js';
 import { Tutorial } from './tutorial.js';
 import { loadProps, loadThumbs, group } from './assets.js';
 import { Ape } from './ape.js';
-import { MUD } from './wash.js';
+import { MUD, SLING } from './wash.js';
+import { Bank, PAINTS } from './bank.js';
+import { GAMES, isGame, mmss, COVERED, SAFE, Round, Watch } from './round.js';
 import { Body, Space, DROP } from './body.js';
 import { Depot } from './lobby.js';
 import { Voice } from './voice.js';
@@ -36,7 +38,7 @@ const size = () => { const w = innerWidth, h = innerHeight; if (!renderer.xr.isP
 
 // ---------- state ----------
 const S = { mode: 'landing', level: null, depot: null, tool: 0, last: 1, time: 0, vision: 0, combo: 0, comboT: 0, pc: false, hand: store.get('hand', 'right'), stick: store.get('stick', 0), turn: store.get('turn', 'snap'), tilt: store.get('tilt', 0), acc: 0, results: null, specs: null, seed: 1, mapId: null, score: 0, players: new Map(), busy: false, asked: new Map(), sent: new Set(), note: '', only: null, xrAR: false, joining: false };
-S.rgb = store.get('rgb', null); S.on = { ...BARE, ...store.get('wear', {}) };
+Object.assign(S, { game: 'clean', next: 'clean', round: null, safe: new Map(), paint: store.get('paint', 0) }); S.rgb = store.get('rgb', null); S.on = { ...BARE, ...store.get('wear', {}) };
 const myRgb = () => S.rgb || STOCK[net.id % 6], myLook = () => ({ rgb: myRgb(), on: S.on });
 const freshStats = () => ({ moved: 0, removed: Object.fromEntries(TOOLS.map(t => [t.id, 0])), foam: 0, litter: 0, visions: 0, tool: 'washer' });
 let stats = freshStats(); const isPC = () => S.pc, tut = new Tutorial(scene, isPC), inMap = () => !!S.level && S.mapId !== 'lobby' && S.mapId !== 'room';
@@ -117,32 +119,40 @@ function say(text) { S.note = text; buzz(offCtrl(), .6, 90); if (menu.open) menu
 
 const tipW = V(), tmp = V(), tmp2 = V(), nm = new THREE.Matrix4(), pq = new THREE.Quaternion(), iq = new THREE.Quaternion(), hx = V(), hy = V(); let useInfo = null, hitS = null, lastA = null, turnT = 0; const dirA = V(), now2 = () => performance.now();
 // ---------- washing each other ----------
+const fight = () => S.round?.kind === 'mud', BROWN = ['#5b4330', '#4a3423', '#6e5138'], MUDGUN = { ...TOOLS[2], reach: 7.5 }, safe = id => (S.safe.get(id) || 0) > performance.now();
 const apeOf = id => id === net.id ? me : S.players.get(id)?.ape, wet = new Map(), RQ = 2000, rest = V();
 const nameOf = id => id === net.id ? 'You' : S.players.get(id)?.name || 'Player ' + (id + 1);
 // whichever is closer, the wall or a monkey. You can also hose your own free hand.
 function castApe(hit, T) {
-  let best = hit; const go = (ape, id, only) => { if (!ape?.wash || !ape.root.visible) return; const h = ape.wash.ray(aim.o, aim.d, Math.min(T.reach, best ? best.t : T.reach), T.kind === 'jet' ? .035 : .015, only); if (h) best = { s: { normal: h.n, name: nameOf(id), done: ape.wash.clean, frac: ape.wash.frac }, t: h.t, p: h.p, rest: h.rest, id, ape }; };
-  for (const p of S.players.values()) if (p.g.visible) go(p.ape, p.id, 0); if (!S.pc && offCtrl()) go(me, net.id, S.hand === 'left' ? 1 : -1); return best;
+  let best = hit; const go = (ape, id, only) => { if (!ape?.wash || !ape.root.visible) return; const h = ape.wash.ray(aim.o, aim.d, Math.min(T.reach, best ? best.t : T.reach), T.kind === 'jet' ? .035 : .015, only); if (h) best = { s: { normal: h.n, name: nameOf(id), done: !fight() && ape.wash.clean, frac: ape.wash.frac }, t: h.t, p: h.p, rest: h.rest, id, ape }; };
+  for (const p of S.players.values()) if (p.g.visible) go(p.ape, p.id, 0); if (!S.pc && offCtrl() && !fight()) go(me, net.id, S.hand === 'left' ? 1 : -1); return best;
 }
 let squishT = 0, wdT = 0;
 function lather(h, op, dt) { // one tick of the current tool on a monkey
-  rest.copy(h.rest).add(tmp2.set(Math.random() - .5, Math.random() - .5, Math.random() - .5).multiplyScalar(op === 2 ? .07 : .03)); const d = [op, rest.x * RQ, rest.y * RQ, rest.z * RQ].map(Math.round); rest.set(d[1] / RQ, d[2] / RQ, d[3] / RQ); const o = h.ape.wash.splat(op, rest); if (net.active) { if (!wet.has(h.id)) wet.set(h.id, []); wet.get(h.id).push(...d); }
-  if (op === 0 || op === 2) h.ape.soaked(tmp2.copy(aim.d).multiplyScalar(op ? .4 : 1), rest); const now = performance.now(), n = h.s.normal;
+  if (op === SLING) { for (let i = 0; i < 2; i++) parts.emit(h.p, vel.copy(h.s.normal).multiplyScalar(1.1).setY(.6), .9, BROWN[Math.random() * 3 | 0], .024, .6, -6, 1); if (safe(h.id) || S.results) return 0; }
+  rest.copy(h.rest).add(tmp2.set(Math.random() - .5, Math.random() - .5, Math.random() - .5).multiplyScalar(op === 2 ? .07 : .03)); const d = [op, rest.x * RQ, rest.y * RQ, rest.z * RQ].map(Math.round); rest.set(d[1] / RQ, d[2] / RQ, d[3] / RQ); const o = h.ape.wash.splat(op, rest, 1); if (net.active) { if (!wet.has(h.id)) wet.set(h.id, []); wet.get(h.id).push(...d); }
+  if (op === 0 || op === 2 || op === SLING) h.ape.soaked(tmp2.copy(aim.d).multiplyScalar(op ? .4 : 1), rest); const now = performance.now(), n = h.s.normal;
   if (o.foam > 60) for (let i = 0; i < 2; i++) parts.emit(h.p, vel.copy(n).multiplyScalar(.9).setY(.5), .8, '#ffffff', .024, .7, -4, .95); if (o.mud > 60) parts.emit(h.p, vel.copy(n).multiplyScalar(.9), .7, Math.random() < .5 ? env.uSlime.value : '#5b4330', .018, .5, -6, 1);
-  if ((op === 2 || op === 1 || o.foam > 200) && now - squishT > 170) { squishT = now; sfx.plop(.35 + Math.random() * .4, 's'); }
+  if ((op === 2 || op === 1 || op === SLING || o.foam > 200) && now - squishT > 170) { squishT = now; sfx.plop(.35 + Math.random() * .4, op === SLING ? 'm' : 's'); }
+  if (op === SLING) { if (now > wdT) { wdT = now + 120; if (h.ape.wash.cover > COVERED) { net.send({ t: 'ko', p: h.id }); covered(h.id, net.id); } } return 0; }
   const w = h.ape.wash; if (now > wdT && !w.clean) { wdT = now + 250; w.count(); if (w.frac < .28 && w.foam < .06) { net.send({ t: 'wd', p: h.id }); spotlessApe(h.id, true); } }
   return o.mud / 40;
 }
+// head to toe: a point for whoever did it, and a rinse and a breather for whoever it was
+function covered(id, by) {
+  const ape = apeOf(id); if (!ape?.wash) return; const at = V().copy(ape === me ? head : ape.lastP || head); ape.wash.polish(); S.safe.set(id, performance.now() + SAFE); ape.shine.value = 1; ape.gasp = 0; sfx.plop(1, 'm'); sfx.shine(2);
+  for (let i = 0; i < 46; i++) parts.emit(tmp.copy(at).add(tmp2.set((Math.random() - .5) * .5, (Math.random() - .8) * .7, (Math.random() - .5) * .5)), vel.set((Math.random() - .5) * 2, 1 + Math.random(), (Math.random() - .5) * 2), 1, BROWN[i % 3], .034, .9, -6, 1);
+  if (by === net.id && !S.results) { S.score++; buzz(toolCtrl(), 1, 260); sfx.pop(); } if (id === net.id) for (const c of ctrls) buzz(c, 1, 320); }
 function spotlessApe(id, mine) {
-  const ape = apeOf(id); if (!ape?.wash || ape.wash.clean) return; ape.wash.polish(); ape.shine.value = 1; ape.gasp = 0; if (mine) { S.score += 400; buzz(toolCtrl(), 1, 220); } sfx.shine(3); const at = ape.lastP || head;
+  const ape = apeOf(id); if (!ape?.wash || ape.wash.clean) return; ape.wash.polish(); ape.shine.value = 1; ape.gasp = 0; if (mine) { if (!S.round) S.score += 400; buzz(toolCtrl(), 1, 220); } sfx.shine(3); const at = ape.lastP || head;
   for (let i = 0; i < 34; i++) parts.emit(tmp.copy(at).add(tmp2.set((Math.random() - .5) * .7, (Math.random() - .75) * .8, (Math.random() - .5) * .7)), vel.set(0, .35, 0), .3, i % 3 ? '#fff' : '#ffe36b', .022, 1.2, -.3, 1); say(id === net.id ? 'You got a wash. Finally' : nameOf(id) + ' got a wash');
 }
 // someone else's splats, landing on me or on another player
 function lathered(m) {
   const ape = apeOf(m.p); if (!ape?.wash) return; const d = new Int16Array(bytes(m.d).slice().buffer), by = S.players.get(m.id), dir = by ? V().copy(ape.lastP || head).sub(by.hp).normalize() : V(); let face = false, jetted = false;
-  for (let i = 0; i + 3 < d.length; i += 4) { rest.set(d[i + 1] / RQ, d[i + 2] / RQ, d[i + 3] / RQ); ape.wash.splat(d[i], rest, d[i] === MUD ? 1.1 : 1); if (d[i] === 0 || d[i] === 2) { jetted = d[i]; if (ape.soaked(dir, rest)) face = true; if (d[i] === 0) jetted = 0; } }
-  if (ape !== me || jetted === false) return; for (const c of ctrls) buzz(c, face ? .5 : .25, 70); if (performance.now() - squishT > 160) { squishT = performance.now(); sfx.plop(.6, 's'); }
-  if (face) for (let i = 0; i < 6; i++) parts.emit(tmp.copy(head).addScaledVector(fwd, .42).add(tmp2.set(Math.random() - .5, Math.random() * .5 - .1, Math.random() - .5).multiplyScalar(.5)), vel.set(0, -.12, 0), .12, jetted ? '#ffffff' : '#dff2ff', jetted ? .03 : .013, .7, -.8, .9);
+  for (let i = 0; i + 3 < d.length; i += 4) { rest.set(d[i + 1] / RQ, d[i + 2] / RQ, d[i + 3] / RQ); ape.wash.splat(d[i], rest, d[i] === MUD ? 1.1 : 1); if (d[i] === SLING) { jetted = 'm'; if (ape.soaked(dir, rest)) face = true; } else if (d[i] === 0 || d[i] === 2) { jetted = d[i]; if (ape.soaked(dir, rest)) face = true; if (d[i] === 0) jetted = 0; } }
+  if (ape !== me || jetted === false) return; for (const c of ctrls) buzz(c, face ? .5 : .25, 70); if (performance.now() - squishT > 160) { squishT = performance.now(); sfx.plop(.6, jetted === 'm' ? 'm' : 's'); }
+  if (face) for (let i = 0; i < 6; i++) parts.emit(tmp.copy(head).addScaledVector(fwd, .42).add(tmp2.set(Math.random() - .5, Math.random() * .5 - .1, Math.random() - .5).multiplyScalar(.5)), vel.set(0, -.12, 0), .12, jetted === 'm' ? BROWN[i % 3] : jetted ? '#ffffff' : '#dff2ff', jetted ? .03 : .013, .7, -.8, .9);
 }
 const drip = (p, foam, burst) => parts.emit(p, burst || vel.set(0, -.1, 0), burst ? .7 : .04, foam ? '#ffffff' : '#d9efff', foam ? .02 : .009, foam ? .9 : .6, foam ? -1.6 : -6, .9);
 // popping gunk up close gets it on you
@@ -151,7 +161,7 @@ let muckT = 0; function mucky(p) { if (!me?.wash || p.distanceTo(head) > 1.15 ||
 
 const rays = Array.from({ length: 5 }, () => ({ p: V(), on: false })), RD = V(), RO = V(); // the washer's fan, one ray per nozzle hole
 function tool(dt) {
-  const T = TOOLS[S.tool], m = models[S.tool], hit = castApe(castLevel(T.reach), T), on = inp.use; hitS = hit?.s || null; let speed = 0, got = 0; useInfo = null; seat();
+  const mud = fight(), T = mud ? MUDGUN : TOOLS[S.tool], m = models[S.tool], hit = castApe(castLevel(T.reach), T), on = inp.use; hitS = hit?.s || null; let speed = 0, got = 0; useInfo = null; seat();
   if (S.pc) { toolRoot.parent.updateWorldMatrix(true, false); tmp.copy(aim.o).addScaledVector(aim.d, hit ? Math.max(0.9, hit.t) : 4); toolRoot.parent.getWorldPosition(tmp2); toolRoot.parent.getWorldQuaternion(q); nm.lookAt(tmp2, tmp, hy.set(0, 1, 0)); toolRoot.quaternion.setFromRotationMatrix(nm).premultiply(q.invert()); }
   else { toolRoot.quaternion.identity(); if (on && T.kind === 'jet') toolRoot.position.add(tmp.set((Math.random() - 0.5) * 0.0016, (Math.random() - 0.5) * 0.0016, 0.004)); }
   toolRoot.updateWorldMatrix(true, true); tipW.set(...T.tip).applyMatrix4(toolRoot.matrixWorld);
@@ -161,8 +171,9 @@ function tool(dt) {
   if (on) {
     if (A && edge && edge.tool === S.tool) speed = Math.max(A.distanceTo(edge.a), B.distanceTo(edge.b)) / dt; S.acc = Math.min(S.acc + dt, TICK * 4);
     while (S.acc >= TICK) {
-      S.acc -= TICK; if (hit?.ape) { got += lather(hit, S.tool, dt); edge = { a: A.clone(), b: B.clone(), tool: S.tool }; for (const r of rays) r.on = false; continue; }
-      if (T.id === 'washer') rays.forEach((r, i) => { // every ray finds its own surface, so the stream bends round corners instead of stopping at them
+      S.acc -= TICK; if (hit?.ape) { got += lather(hit, mud ? SLING : S.tool, dt); edge = { a: A.clone(), b: B.clone(), tool: S.tool }; for (const r of rays) r.on = false; continue; }
+      if (mud) { if (hit) for (let i = 0; i < 2; i++) parts.emit(hit.p, vel.copy(hit.s.normal).multiplyScalar(.9), .8, BROWN[Math.random() * 3 | 0], .022, .5, -6, 1); }
+      else if (T.id === 'washer') rays.forEach((r, i) => { // every ray finds its own surface, so the stream bends round corners instead of stopping at them
         const k = i / 2 - 1; RD.copy(aim.d).addScaledVector(aim.right, k * .075).normalize(); RO.copy(aim.o).addScaledVector(aim.right, k * .03); const h = cast(RO, RD, T.reach); if (!h) { r.on = false; return; } const from = r.on && r.tool === S.tool && r.p.distanceTo(h.p) < .9 ? r.p : h.p; got += stroke(0, .052 + h.t * .014, from, h.p, RD); r.p.copy(h.p); r.on = true; r.tool = S.tool; });
       else if (T.id === 'foam') { for (let i = 0; i < 4; i++) { const a = Math.random() * 6.283, k = Math.sqrt(Math.random()) * .085; hy.crossVectors(aim.d, aim.right); RD.copy(aim.d).addScaledVector(aim.right, Math.cos(a) * k).addScaledVector(hy, Math.sin(a) * k).normalize(); const h = cast(aim.o, RD, T.reach); if (h) got += stroke(2, .085 + Math.random() * .06 + h.t * .012, h.p, h.p, RD); } stats.foam++; }
       else if (A) { // pads and the vacuum: a stripe from where they were to where they are, held against the surface
@@ -178,14 +189,14 @@ function tool(dt) {
   } else { edge = null; for (const r of rays) r.on = false; S.acc = TICK; voice(null, 0); }
   if (on && T.kind === 'jet') { const e = A ? { a: A, b: B } : { a: aim.o.clone().addScaledVector(aim.d, 4).addScaledVector(aim.right, -0.3), b: aim.o.clone().addScaledVector(aim.d, 4).addScaledVector(aim.right, 0.3) }; drawJet(jet, T, tipW, e.a, e.b); } else jet.hide();
 }
-function drawJet(j, T, tip, a, b) { if (T.id === 'foam') { hx.set(0.06, 0, 0).applyQuaternion(hq); j.set(tip, a.clone().sub(hx), b.clone().add(hx), env.uTime.value * 0.6, 1.5, '#ffffff'); } else j.set(tip, a, b, env.uTime.value, 1, '#dff4ff'); }
+function drawJet(j, T, tip, a, b) { if (T.id === 'foam') { hx.set(0.06, 0, 0).applyQuaternion(hq); j.set(tip, a.clone().sub(hx), b.clone().add(hx), env.uTime.value * 0.6, 1.5, fight() ? '#5a3f29' : '#ffffff'); } else j.set(tip, a, b, env.uTime.value, 1, '#dff4ff'); }
 const vel = V(), pp = V();
 function effects(T, hit, A, B, got, speed, dt) {
   const n = hit?.s.normal, P = c => Math.random() < c * dt;
   if (T.id === 'washer') {
     if (!hit) return; for (let i = 0; i < 3; i++) if (P(75)) { pp.copy(A).lerp(B, Math.random()); vel.copy(aim.d).reflect(n).multiplyScalar(1.1).addScaledVector(n, 0.6); parts.emit(pp, vel, 0.7, got ? (Math.random() < 0.5 ? env.uDust.value : env.uSlime.value) : '#e8f6ff', 0.014, 0.4, -5, 0.8); }
     if (P(26)) { pp.copy(A).lerp(B, Math.random()); vel.copy(n).multiplyScalar(0.25); parts.emit(pp, vel, 0.15, '#eef8ff', 0.12, 0.6, 0.1, 0.16, 0.25); }
-  } else if (T.id === 'foam') { for (let i = 0; i < 2; i++) if (P(60)) { const d = hit ? hit.p.distanceTo(tipW) : 3; vel.copy(aim.d).multiplyScalar(7); parts.emit(tipW, vel, 0.35, '#ffffff', 0.05, d / 7, 0, 0.9, 0.1); } if (hit && P(20)) parts.emit(hit.p, vel.copy(n).multiplyScalar(0.4), 0.3, '#fff', 0.03, 0.8, -1, 0.9); }
+  } else if (T.id === 'foam') { for (let i = 0; i < 2; i++) if (P(60)) { const d = hit ? hit.p.distanceTo(tipW) : 3; vel.copy(aim.d).multiplyScalar(7); parts.emit(tipW, vel, 0.35, fight() ? BROWN[i] : '#ffffff', 0.05, d / 7, 0, 0.9, 0.1); } if (hit && !fight() && P(20)) parts.emit(hit.p, vel.copy(n).multiplyScalar(0.4), 0.3, '#fff', 0.03, 0.8, -1, 0.9); }
   else if (T.id === 'sponge') { if (hit && speed > 0.15 && P(26)) { pp.copy(hit.p).addScaledVector(n, 0.02); parts.emit(pp, vel.copy(n).multiplyScalar(0.25), 0.2, '#ffffff', 0.02, 1.0, got ? -1.4 : 0.25, 0.75); } }
   else if (T.id === 'scraper') { if (hit && got && P(60)) { pp.copy(A).lerp(B, Math.random()); parts.emit(pp, vel.copy(n).multiplyScalar(0.3), 0.25, Math.random() < 0.6 ? env.uSlime.value : '#fff', 0.02, 0.6, -5, 1); } }
   else if (hit) for (let i = 0; i < 2; i++) if (P(got ? 60 : 16)) { pp.copy(hit.p).add(tmp2.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(0.3)); vel.copy(tipW).sub(pp).multiplyScalar(3.2); parts.emit(pp, vel, 0.05, env.uDust.value, 0.02, 0.3, 0, 0.8); }
@@ -202,7 +213,7 @@ function litter(dt) {
 }
 
 // ---------- equipping ----------
-function equip(i, quiet) { if (i !== S.tool) { S.last = S.tool; if (!quiet) { sfx.equip(); buzz(toolCtrl(), 0.5, 40); } } S.tool = i; edge = null; stats.tool = TOOLS[i].id; models.forEach((m, j) => { m.visible = j === i && S.mode === 'play'; }); }
+function equip(i, quiet) { if (fight()) i = 2; if (i !== S.tool) { S.last = S.tool; if (!quiet) { sfx.equip(); buzz(toolCtrl(), 0.5, 40); } } S.tool = i; edge = null; stats.tool = TOOLS[i].id; models.forEach((m, j) => { m.visible = j === i && S.mode === 'play'; }); }
 const showTool = v => models.forEach((m, j) => { m.visible = v && j === S.tool; });
 
 // ---------- the job sheet ----------
@@ -229,7 +240,7 @@ function drawSheet(g, p) {
     letterhead(p, !!net.code); p.text('The depot', 68, 306, 66, 800, C.ink, 'left', -2); p.rule(342); g.font = print(36, 500); g.fillStyle = C.ink; let y = wrap(g, net.code ? 'Anyone who types the same room code turns up here. Slap a button on the job board and you all go.' : 'Type a code on the computer to play with people, or slap a button on the job board and go on your own.', 72, 410, 880, 50) + 20; p.rule(y); y += 70; if (S.players.size) { people(p, y); y += 130; p.rule(y - 26); }
     y = options(p, y + 40); if (S.note) p.pen(S.note, 72, 1290, 52, { rot: -.012 }); p.spot('exit', 60, 1324, 250, 74, exit); p.text('Clock off', 76, 1373, 36, 700); p.text('X puts this away', 954, 1371, 29, 500, C.soft, 'right');
   } else if (r === 'pause') {
-    letterhead(p, 1); if (net.active) p.text('Mates get in with this', 954, 256, 28, 500, C.soft, 'right'); p.text(mapName(), 68, 306, 66, 800, C.ink, 'left', -2); p.text('On site ' + clock(S.time), 70, 358, 32, 500); p.pen(pct() + '%', 950, 366, 142, { align: 'right', rot: -.05 }); p.rule(386);
+    letterhead(p, 1); if (net.active) p.text('Mates get in with this', 954, 256, 28, 500, C.soft, 'right'); p.text(mapName(), 68, 306, 66, 800, C.ink, 'left', -2); p.text(S.round ? (fight() ? 'Mud fight, ' : 'Race, ') + mmss(S.round.t) + ' left' : 'On site ' + clock(S.time), 70, 358, 32, 500); p.pen(S.round ? mmss(S.round.t) : pct() + '%', 950, 366, 142, { align: 'right', rot: -.05 }); p.rule(386); if (fight()) { scores(p, 386, shares(), 104); p.spot('over', 748, 1330, 216, 70, () => go('pause2')); p.text('Turn over ›', 954, 1376, 36, 700, C.ink, 'right'); return; }
     const L = jobs(), trash = S.level.debris, bin = trash.filter(d => d.state).length, h = Math.min(78, (S.players.size ? 640 : 750) / (L.length + 1)); let y = 386, now = 0; L.concat({ name: 'Litter', trash: 1, done: bin === trash.length }).forEach(j => {
       const id = 'j' + j.name, full = j.done; p.spot(id, 70, y + 3, 884, h - 4, () => { if (!full) { S.only = j.trash ? null : j.name; S.vision = 6; stats.visions++; } resume(); }); g.strokeStyle = C.ink; g.lineWidth = 3.5; g.strokeRect(76, y + h / 2 - 17, 34, 34); p.text(j.name, 134, y + h / 2 + 13, 37, 600);
       if (j.trash) p.pen(bin + ' of ' + trash.length, 946, y + h / 2 + 18, 56, { align: 'right' }); else if (!full) { const k = 1 - Math.max(0, j.frac - DONE) / (1 - DONE); if (k > .02) scribble(g, 560, y + h / 2 - 15, 380 * k, 28, 1, j.name.length * 5, 6); g.strokeStyle = C.ink; g.lineWidth = 2; g.strokeRect(556, y + h / 2 - 19, 392, 38); }
@@ -241,16 +252,18 @@ function drawSheet(g, p) {
     const guest = net.role === 'guest'; letterhead(p, 1); p.text('Office use', 70, 306, 40, 500); p.rule(342); let y = 342; y = p.row('res', y, 140, 'Back to work', '', resume, { px: 60 }); y = p.row('skip', y, 140, tut.on ? 'Stop showing me the ropes' : 'Show me the ropes again', '', () => { tut.on ? tut.stop() : (stats = freshStats(), stats.tool = TOOLS[S.tool].id, tut.start(stats, S.mapId !== 'room')); resume(); }, { px: 52 });
     y = p.row('again', y, 140, 'Start this one over', guest ? 'Only whoever opened the room can do that' : '', restart, { px: 52, off: guest }); y = p.row('quit', y, 140, 'Back to the depot', net.active ? (guest ? 'You leave the room, the others carry on' : 'Takes everyone with you') : 'Nothing gets saved', toDepot, { px: 52 }); options(p, y + (S.pc ? 110 : 90)); p.spot('back', 60, 1324, 330, 74, () => go('pause')); p.text('‹', 76, 1376, 56, 500); p.text('Other side', 112, 1373, 36, 700);
   } else if (r === 'results') {
-    const R = S.results; letterhead(p, 1); p.text(mapName(), 68, 306, 66, 800, C.ink, 'left', -2); p.rule(342); let y = 342; for (const [a, b, n] of [['Time on site', clock(R.time)], ['Your best', clock(R.best), R.record ? 'new one' : ''], ['Litter binned', String(R.litter)]]) { p.text(a, 76, y + 62, 38, 500); p.pen(b, 948, y + 72, 92, { align: 'right' }); if (n) p.pen(n, 640, y + 68, 58, { color: C.red, align: 'right' }); y += 92; p.rule(y, 1.5); }
-    if (R.shares.length > 1) { const tot = R.shares.reduce((a, q) => a + q.v, 0) || 1; let x = 76; R.shares.forEach(q => { p.pen(`${q.n} ${Math.round(q.v / tot * 100)}%`, x, y + 70, R.shares.length > 4 ? 42 : 60, { color: q.c }); x += R.shares.length > 4 ? 150 : 226; }); } else p.text('Every last bit. Go and have a look.', 76, y + 62, 36, 500);
-    if (stampT >= 0) { const k = Math.min(1, stampT / .11), z = 1 + (1 - k) * 1.1; g.save(); g.translate(560, 880); g.rotate(-.115); g.scale(z * .98, z * .98); g.globalAlpha = .25 + .68 * k; g.globalCompositeOperation = 'multiply'; g.drawImage(stamp(), -410, -165); g.restore(); }
-    const guest = net.role === 'guest'; y = 1062; p.rule(y); y = p.row('home', y, 118, 'Back to the depot', '', () => toDepot(1), { px: 50 }); y = p.row('look', y, 118, 'Walk round and admire it', '', resume, { px: 50 }); p.row('again', y, 104, 'Mess it up again', '', restart, { px: 50, off: guest });
+    const R = S.results; letterhead(p, 1); p.text(mapName(), 68, 306, 66, 800, C.ink, 'left', -2); if (R.tips === null) p.pen('tip comes later', 950, 312, 60, { align: 'right', rot: -.02 }); else if (R.tips > 0) p.pen('+' + R.tips + ' tips', 950, 316, 92, { align: 'right', rot: -.03, color: C.red }); p.rule(342); let y = 342; if (S.round) { const w = winner(R.shares); p.text(w ? w.id === net.id ? 'You won' : w.n + ' won' : 'Nobody won', 76, 424, 60, 800); y = scores(p, 456, R.shares, R.shares.length > 4 ? 62 : 84); } else for (const [a, b, n] of [['Time on site', clock(R.time)], ['Your best', clock(R.best), R.record ? 'new one' : ''], ['Litter binned', String(R.litter)]]) { p.text(a, 76, y + 62, 38, 500); p.pen(b, 948, y + 72, 92, { align: 'right' }); if (n) p.pen(n, 640, y + 68, 58, { color: C.red, align: 'right' }); y += 92; p.rule(y, 1.5); }
+    if (S.round) { /* said it all above */ } else if (R.shares.length > 1) { const tot = R.shares.reduce((a, q) => a + q.v, 0) || 1; let x = 76; R.shares.forEach(q => { p.pen(`${q.n} ${Math.round(q.v / tot * 100)}%`, x, y + 70, R.shares.length > 4 ? 42 : 60, { color: q.c }); x += R.shares.length > 4 ? 150 : 226; }); } else p.text('Every last bit. Go and have a look.', 76, y + 62, 36, 500);
+    if (stampT >= 0) { const k = Math.min(1, stampT / .11), z = 1 + (1 - k) * 1.1; g.save(); g.translate(560, 880); g.rotate(-.115); g.scale(z * .98, z * .98); g.globalAlpha = .25 + .68 * k; g.globalCompositeOperation = 'multiply'; g.drawImage(stamp(S.round ? winner(R.shares) ? winner(R.shares).id === net.id ? 'WINNER' : 'UNLUCKY' : 'A DRAW' : 'SPOTLESS'), -410, -165); g.restore(); }
+    const guest = net.role === 'guest'; y = 1062; p.rule(y); y = p.row('home', y, 118, 'Back to the depot', '', () => toDepot(1), { px: 50 }); y = p.row('look', y, 118, S.round ? 'Hang about here' : 'Walk round and admire it', '', resume, { px: 50 }); p.row('again', y, 104, S.round ? 'Again' : 'Mess it up again', '', restart, { px: 50, off: guest });
   } else { // my room
     letterhead(p); p.text('Your room', 68, 306, 66, 800, C.ink, 'left', -2); g.font = '64px Pen'; g.fillStyle = C.pen; wrap(g, scanMsg, 74, 400, 880, 64);
     if (S.scanStep === 'ask') { p.rule(640); let y = p.row('draw', 640, 190, 'Draw it', 'Point at each corner of your floor. Works right now', startDrawing, { px: 72 }); if (S.canScan) { y = p.row('scan', y, 170, 'Use the headset’s scan', 'Knows your furniture too', scanRoom, { px: 60 }); y = p.row('cap', y, 150, 'Scan it again first', 'About a minute', captureRoom, { px: 52 }); } else p.row('next', y, 170, 'Use the headset’s scan', S.asked1 ? 'Sorted. Close Spotless, open it again and say yes' : 'It has to ask you, and it can only do that while opening', () => { try { localStorage.setItem('spotless.askscan', '1'); } catch {} S.asked1 = true; menu.dirty = true; sfx.stamp(); }, { px: 60, off: S.asked1, done: S.asked1 }); }
     p.spot('cancel', 60, 1324, 330, 74, () => toDepot()); p.text('‹', 76, 1376, 56, 500); p.text('Forget it', 112, 1373, 36, 700);
   }
 }
+// one line each, best first. A race counts in how much of the dirt was yours
+function scores(p, y, L, h) { const tot = L.reduce((a, q) => a + q.v, 0) || 1; p.rule(y, 1.5); L.forEach((q, i) => { p.text(String(i + 1), 76, y + h * .66, h * .5, 800); p.pen(short(q.n, 18), 140, y + h * .7, h * .68, { color: q.c }); p.pen(S.round.kind === 'mud' ? String(q.v) : Math.round(q.v / tot * 100) + '%', 948, y + h * .72, h * .8, { align: 'right' }); y += h; p.rule(y, 1.5); }); return y; }
 function equipAs(i) { resume(); equip(i); }
 // being mates takes two: one asks, the other says yes
 function matey(id) { const q = S.players.get(id); if (!q) return; if (S.asked.has(id)) { mates.add(S.asked.get(id), q.name); q.mid = S.asked.get(id); S.asked.delete(id); net.send({ t: 'mate', to: id, yes: 1, no: mates.me.id }); say(`You and ${nameOf(id)} are mates now`); sfx.join(); } else { S.sent.add(id); net.send({ t: 'mate', to: id, no: mates.me.id }); } menu.dirty = true; }
@@ -278,11 +291,11 @@ const newSeed = () => (Math.random() * 1e9) | 0, NOTES = { lobby: '', pool: 'min
 // Everything that moves you somewhere comes through here: up goes the dirty window, the old place goes, the new one loads, down it comes.
 async function load(id, seed, specs) {
   S.busy = true; S.mode = 'loading'; closeMenu(); showTool(false); voice(null, 0); jet.hide(); wheel.close(); tut.panel.mesh.visible = false; $('cross').hidden = true; const token = S.token = {}; if (!loader.busy) loader.show(id === 'room' ? 'Your room' : id === 'lobby' ? 'Spotless' : MAPS[id].name, NOTES[id]); loader.set(.2); await new Promise(r => setTimeout(r, 40)); clearLevel(); S.token = token;
-  let L; try { L = await makeLevel(renderer, id, seed, specs, k => loader.set(.2 + .6 * k)); } catch (e) { S.busy = false; BOOT.log('load ' + id + ': ' + e.message); if (id !== 'lobby') { S.note = 'That place wouldn’t load'; await load('lobby', 1); arrive(); } else throw e; return false; } if (S.token !== token) { L.dispose(); return false; }
-  Object.assign(S, { mapId: id, seed, level: L, time: 0, score: 0, combo: 0, results: null, only: null, vision: 0 }); S.note = S.note || ''; batch = []; stats = freshStats(); inkOn.clear(); scene.add(L.group); space(id); light(); back.visible = id !== 'room'; back.material.color.set(L.info.bg || '#777'); if (id === 'lobby') { S.depot = new Depot(L.world, depotApi); S.ward = new Wardrobe(L.world, { look: myLook, color: () => colorOf(myRgb()), wear: (s, n) => { S.on = { ...S.on, [s]: n }; store.set('wear', S.on); } }); S.mirrors = new Mirrors(L.world); } setMe(); for (const p of S.players.values()) muddy(p.ape); wet.clear(); S.busy = false; return true;
+  if (!MAPS[id]) S.game = 'clean'; let L; try { L = await makeLevel(renderer, id, seed, specs, k => loader.set(.2 + .6 * k)); } catch (e) { S.busy = false; BOOT.log('load ' + id + ': ' + e.message); if (id !== 'lobby') { S.note = 'That place wouldn’t load'; await load('lobby', 1); arrive(); } else throw e; return false; } if (S.token !== token) { L.dispose(); return false; }
+  Object.assign(S, { mapId: id, seed, level: L, time: 0, score: 0, combo: 0, results: null, only: null, vision: 0, round: S.game === 'clean' ? null : new Round(S.game) }); S.safe.clear(); S.note = S.note || ''; batch = []; stats = freshStats(); inkOn.clear(); scene.add(L.group); space(id); light(); back.visible = id !== 'room'; back.material.color.set(L.info.bg || '#777'); if (id === 'lobby') { S.depot = new Depot(L.world, depotApi); S.ward = new Wardrobe(L.world, { look: myLook, color: () => colorOf(myRgb()), wear: (s, n) => { S.on = { ...S.on, [s]: n }; store.set('wear', S.on); } }); S.mirrors = new Mirrors(L.world); } setMe(); for (const p of S.players.values()) muddy(p.ape); wet.clear(); S.busy = false; return true;
 }
 const light = () => { hemi.color.copy(env.uSky.value); hemi.groundColor.copy(env.uGround.value); hemi.intensity = 2.1; sun.color.copy(env.uSunC.value); sun.intensity = 2; sun.position.copy(env.uSun.value).multiplyScalar(5); if (env.uLampC.value.r > .1) sun.color.lerp(env.uLampC.value, .35); };
-const muddy = ape => { ape.dirty(S.seed); if (!inMap()) ape.wash.polish(); };
+const muddy = ape => { ape.dirty(S.seed); if (!inMap() || S.game === 'mud') ape.wash.polish(); };
 function clearLevel() { S.cast = null; S.depot?.dispose(); S.ward?.dispose(); S.mirrors?.dispose(); S.depot = S.ward = S.mirrors = null; S.level?.dispose(); S.level = null; S.token = null; back.visible = false; for (const o of occ.values()) o.removeFromParent(); occ.clear(); S.draw = null; drawG.visible = false; }
 const SPOTS = [[0, 0], [-.7, .15], [.7, .15], [-.35, .75], [.35, .75], [0, 1.3]], PC_EYE = .95;
 function stand() { // put you on the spot, facing in, wherever you happen to be in your real room
@@ -291,14 +304,33 @@ function stand() { // put you on the spot, facing in, wherever you happen to be 
   rig.updateMatrixWorld(true); updateAim(); body.S = null; settle(); }
 const settle = () => { S.space = new Space(S.level.world.bvh); body.reset(S.space, rig, head); };
 function arrive() { // the window goes down
-  stand(); equip(0, true); const lobby = S.mapId === 'lobby'; S.mode = lobby ? 'lobby' : 'play'; showTool(!lobby); S.block = true; inp.use = true; if (S.pc) { $('cross').hidden = false; if (!params.has('test')) lock(); } loader.done().then(() => { stand(); loader.hide(); if (!lobby && !store.get('tut', 0)) tut.start(stats, S.mapId !== 'room'); }); }
-const pick = id => { if (net.role === 'guest') net.send({ t: 'pick', map: id, to: 0 }); else { net.send({ t: 'soon', map: id }); S.depot?.countdown(id); } };
-async function startMap(id, seed = newSeed()) { net.send({ t: 'load', map: id, seed }); if (await load(id, seed)) arrive(); }
+  stand(); equip(0, true); const lobby = S.mapId === 'lobby'; S.mode = lobby ? 'lobby' : 'play'; showTool(!lobby); S.block = true; inp.use = true; if (S.pc) { $('cross').hidden = false; if (!params.has('test')) lock(); } loader.done().then(() => { stand(); loader.hide(); if (S.round && net.role === 'guest') { net.send({ t: 'rdy', to: 0 }); if (S.early) S.round.count = .3; } if (!lobby && !S.round && !store.get('tut', 0)) tut.start(stats, S.mapId !== 'room'); }); }
+const pick = id => { if (S.next !== 'clean' && !S.players.size) { S.depot.page = 'GAME'; return S.depot.say('You need someone to play against', true); } if (net.role === 'guest') net.send({ t: 'pick', map: id, to: 0 }); else { net.send({ t: 'soon', map: id }); S.depot?.countdown(id); } };
+async function startMap(id, seed = newSeed()) { S.game = S.players.size && MAPS[id] ? S.next : 'clean'; net.send({ t: 'load', map: id, seed, g: S.game }); if (await load(id, seed)) arrive(); }
 async function restart() { if (S.mapId === 'room') { if (await load('room', newSeed(), S.specs)) arrive(); } else if (net.role !== 'guest') startMap(S.mapId); }
 async function toDepot(done) { if (net.role === 'guest') { if (done === 1) return net.send({ t: 'pick', map: 'lobby', to: 0 }), resume(); leaveRoom(true); } tut.on = false; const seed = newSeed(); net.send({ t: 'load', map: 'lobby', seed }); if (await load('lobby', seed)) arrive(); }
+// who did how much, best first
+const shares = () => [{ id: net.id, n: 'You', v: S.score, c: PINK[net.id % 6] }, ...[...S.players.values()].map(p => ({ id: p.id, n: nameOf(p.id), v: p.score || 0, c: PINK[p.id % 6] }))].sort((a, b) => S.round ? b.v - a.v : 0);
+const winner = L => L.length > 1 && L[0].v > 0 && L[0].v > L[1].v ? L[0] : null;
+function setGame(g) { if (net.role === 'guest') net.send({ t: 'mode', g, to: 0 }); else { S.next = g; net.send({ t: 'mode', g }); S.depot?.posters(); } }
+// the clock. Whoever runs the room waits for everyone to be standing there, says go, and says stop
+function ticking(dt) {
+  const R = S.round; if (!R || R.over || !inMap() || loader.busy || S.busy) return; const host = net.role !== 'guest';
+  if (R.hold) { R.waited += dt; if (!R.count && host && (R.waited > 15 || [...S.players.keys()].every(i => R.ready.has(i)))) { net.send({ t: 'go' }); R.count = 3.2; } if (!R.count && !host && R.waited > 25) R.count = 3.2; if (R.count) { const a = Math.ceil(R.count); R.count = Math.max(.001, R.count - dt); if (Math.ceil(R.count) !== a && a > 1) { sfx.key(); buzz(offCtrl(), .6, 60); } if (R.count <= .01) { R.go = true; sfx.join(); for (const c of ctrls) buzz(c, 1, 160); } } return; }
+  const a = Math.ceil(R.t); R.t -= dt; if (Math.ceil(R.t) !== a && R.t < 10 && R.t > 0) { sfx.key(); buzz(offCtrl(), .5, 40); } R.alone = S.players.size ? 0 : R.alone + dt;
+  if (host ? R.t <= 0 || R.alone > 12 : R.t < -5) { if (host) net.send({ t: 'end' }); finishLevel(); }
+}
+const watch = new Watch(); scene.add(watch.group); const WQ = new THREE.Quaternion();
+function wearWatch() { // on the free wrist
+  const R = S.round, i = S.hand === 'left' && !S.pc ? 1 : 0, on = !!R && !R.over && !loader.busy && !menu.open && S.mode === 'play' && (S.pc || RAW[i].on); watch.group.visible = on; if (!on) return; const L = shares(), at = L.findIndex(x => x.id === net.id), tie = L.filter(x => x.v === S.score).length > 1;
+  watch.show(R.hold ? R.count ? String(Math.ceil(Math.min(3, R.count))) : 'WAIT' : mmss(R.t), R.hold ? 'GET READY' : (tie ? '=' : '') + (L.findIndex(x => x.v === S.score) + 1) + ['ST', 'ND', 'RD', 'TH', 'TH', 'TH'][L.findIndex(x => x.v === S.score)] + ' OF ' + L.length + (R.kind === 'mud' ? '  ' + S.score : ''), !R.hold && R.t < 10); watch.strap.visible = !S.pc;
+  if (S.pc) { watch.group.position.set(-.21, -.15, -.42).applyMatrix4(camera.matrixWorld); watch.group.quaternion.copy(hq).multiply(gq.setFromAxisAngle(XAX, 1.45)); watch.group.scale.setScalar(1.3); } else { watch.group.scale.setScalar(1); WQ.setFromAxisAngle(UPV, i ? -HALF : HALF); watch.group.position.copy(WAT).applyQuaternion(HQ[i]).add(HV[i]); watch.group.quaternion.copy(HQ[i]).multiply(WQ); } }
+const WAT = V(0, .034, .075);
+function payday() { const R = S.results, k = S.round?.kind || 'job'; R.tips = 'wait'; bank.earn(k, Math.round(S.time), !!S.round && winner(R.shares)?.id === net.id).then(n => { R.tips = n; if (menu.open) menu.dirty = true; if (n > 0 && S.results === R) sfx.pop(); }); }
 function finishLevel() {
-  const key = 'best.' + S.mapId, old = store.get(key, 0), solo = !net.active, record = solo && (!old || S.time < old); if (record) store.set(key, S.time);
-  S.results = { time: S.time, best: record || !old ? S.time : old, record: record && !!old, litter: S.level.debris.length, shares: [{ n: 'You', v: S.score, c: PINK[net.id % 6] }, ...[...S.players.values()].map(p => ({ n: nameOf(p.id), v: p.score || 0, c: PINK[p.id % 6] }))] };
+  if (S.results) return; if (S.round) { S.round.over = true; if (menu.open) closeMenu(); wheel.close(); }
+  const key = 'best.' + S.mapId, old = store.get(key, 0), solo = !net.active && !S.round, record = solo && (!old || S.time < old); if (record) store.set(key, S.time);
+  S.results = { time: S.time, best: record || !old ? S.time : old, record: record && !!old, litter: S.level.debris.length, shares: shares(), tips: 0 };
   if (tut.on) tut.stop(); sfx.finish(); buzz(toolCtrl(), 1, 400); for (let i = 0; i < 140; i++) parts.emit(tmp.copy(head).add(tmp2.set((Math.random() - 0.5) * 3, 1 + Math.random(), (Math.random() - 0.5) * 3)), vel.set(0, 0, 0), 0.7, PCOL[i % 4], 0.028, 3.2, -1.1, 1); S.mode = 'over'; showTool(false); jet.hide(); voice(null, 0); S.overT = 0;
 }
 
@@ -306,7 +338,7 @@ function finishLevel() {
 const depotApi = {
   get mates() { return mates; }, best: id => { const t = store.get('best.' + id, 0); return t ? clock(t) : ''; }, myRoom: () => roomPage(), pick, go: id => { if (net.role !== 'guest') startMap(id); }, enter: c => joinRoom(c), leaveRoom: () => leaveRoom(), joinMate,
   status: () => ({ code: net.isPublic ? 'PUBLIC' : net.code, pub: net.isPublic, busy: S.joining, n: 1 + S.players.size, people: [{ id: net.id, name: mates.me.name, color: colorOf(myRgb()) }, ...[...S.players.values()].map(p => ({ id: p.id, name: nameOf(p.id), color: p.ape.color || colorOf(STOCK[p.id % 6]) }))] }),
-  rgb: myRgb, color: () => colorOf(myRgb()), setRgb: (i, v) => { S.rgb = [...myRgb()]; S.rgb[i] = v; store.set('rgb', S.rgb); }, rename: n => mates.rename(n),
+  rgb: myRgb, color: () => colorOf(myRgb()), setRgb: (i, v) => { S.rgb = [...myRgb()]; S.rgb[i] = v; store.set('rgb', S.rgb); }, get bank() { return bank; }, game: () => S.next, setGame, alone: () => !S.players.size, paint: () => S.paint, setPaint: n => { S.paint = n; store.set('paint', n); },
   options: () => [{ name: 'TURNING', value: S.turn === 'snap' ? 'CLICKS' : 'SMOOTH', next: () => keep('turn', cycle(['snap', 'smooth'], S.turn)) }, { name: 'HAND ANGLE', value: S.tilt ? (S.tilt > 0 ? '+' : '') + S.tilt : 'STRAIGHT', next: () => keep('tilt', cycle([0, 10, 20, 30, -30, -20, -10], S.tilt)) }, { name: 'TOOL HAND', value: S.hand.toUpperCase(), next: () => setHand(cycle(['left', 'right'], S.hand)) }, { name: 'LEFT STICK WALKS', value: S.stick ? 'YES' : 'NO', next: () => keep('stick', S.stick ? 0 : 1) }, { name: 'YOUR MIC', value: vc.blocked ? 'BLOCKED' : vc.asking ? 'ASKING' : vc.live ? 'ON' : 'MUTED', next: mic }, { name: 'OTHERS’ VOICES', value: vc.deaf ? 'OFF' : 'ON', next: () => { vc.deaf = !vc.deaf; store.set('deaf', vc.deaf ? 1 : 0); } }, { name: 'SHOW ME THE ROPES', value: store.get('tut', 0) ? 'NO' : 'YES', next: () => store.set('tut', store.get('tut', 0) ? 0 : 1) }] };
 
 // ---------- my room (passthrough) ----------
@@ -358,7 +390,7 @@ const mates = new Mates({ get active() { return net.active; }, get role() { retu
 const net = new Net({
   joining(id, send, ready) {
     if (S.busy || !S.level) return setTimeout(() => net.peers.size && this.joining(id, send, ready), 250); // half way through going somewhere: let them in on the other side
-    addPlayer(id); send({ t: 'init', you: id, code: net.code, map: S.mapId, seed: S.seed, time: S.time }); ready(); if (S.depot) S.depot.dirty = true;
+    addPlayer(id); const R = S.round; send({ t: 'init', you: id, code: net.code, map: S.mapId, seed: S.seed, time: S.time, next: S.next, g: S.game, left: R && (R.go || R.over) ? Math.max(0, R.t) : null }); ready(); if (S.depot) S.depot.dirty = true;
     // snapshot now, compress in the background. Anything painted meanwhile is queued on their side.
     const L = S.level; if (!L) return; const w = L.world, done = w.names.flatMap((n, k) => w.done[k + 1] ? [k + 1] : []), gone = L.debris.filter(d => d.state).map(d => d.id), pack = w.names.length ? w.pack() : new Uint8Array(1), furs = inMap() ? [[0, me], ...[...S.players.values()].filter(p => p.id !== id).map(p => [p.id, p.ape])].filter(f => f[1]?.wash).map(([i, x]) => [i, x.wash.pack()]) : [];
     Promise.all([deflate(pack), ...furs.map(f => deflate(f[1]))]).then(([z, ...x]) => send({ t: 'state', z, done, gone, soon: S.depot?.soon?.id, furs: x.map((v, i) => [furs[i][0], v]) })); sfx.join(); },
@@ -368,10 +400,13 @@ const net = new Net({
 });
 // ---------- talking ----------
 const vc = new Voice(net, camera, { log: m => BOOT.log(m), changed: () => { if (vc.blocked && !S.micTold) { S.micTold = true; say(APP ? 'Mic’s blocked. Get the newest Spotless app, then say yes when it asks' : 'Mic’s blocked. Allow it in the site settings, by the address bar'); } if (S.depot) S.depot.dirty = true; if (menu.open) menu.dirty = true; } }); vc.deaf = !!store.get('deaf', 0);
+const bank = new Bank(() => [mates.me.typed ? mates.me.name : null, cleanName(store.get('meta', '')) || null, mates.me.name], () => { mates.called(bank.name); if (S.paint && !bank.own.includes('t' + S.paint)) { S.paint = 0; store.set('paint', 0); } if (S.depot) S.depot.renamed(); }); if (bank.name) mates.called(bank.name);
 function mic() { vc.toggle(); buzz(toolCtrl(), .5, 40); } // off when you arrive. Press once for on, again for off
 function onMsg(m) {
   if (m.t === 'p') { const p = addPlayer(m.id); if (m.n && m.n !== p.raw) named(p, m.n); p.goal = m; p.score = m.s; if (m.v !== p.v) { p.v = m.v; dress(p.ape, unpackLook(String(m.v))); if (S.depot) S.depot.dirty = true; } return; } if (m.t === 'left') return dropPlayer(m.id);
   if (m.t === 'state') { syncing?.(m); return; } if (m.t === 'load') { guestLoad(m); return; }
+  if (m.t === 'mode') { if (!isGame(m.g)) return; if (net.role === 'host') setGame(m.g); else { S.next = m.g; S.depot?.posters(); } return; }
+  if (m.t === 'rdy') { S.round?.ready.add(m.id); return; } if (m.t === 'go') { if (S.round?.hold && !S.round.count) S.round.count = 3.2; else S.early = true; return; } if (m.t === 'end') { if (S.round && !S.round.over && !S.busy) finishLevel(); return; }
   if (m.t === 'soon') { S.depot?.countdown(m.map); return; } if (m.t === 'pick') { if (net.role !== 'host' || S.busy) return; if (m.map === 'lobby') { if (S.results) toDepot(); } else if (S.mapId === 'lobby' && MAPS[m.map]) pick(m.map); return; }
   if (m.t === 'mate') { // asked, or said yes
     const q = S.players.get(m.id); if (!q || !isId(m.no)) return; if (m.yes) { if (!S.sent.has(m.id)) return; } else if (!S.sent.has(m.id)) { if (mates.has(m.no)) { q.mid = m.no; net.send({ t: 'mate', to: m.id, yes: 1, no: mates.me.id }); } else { S.asked.set(m.id, m.no); say(`${nameOf(m.id)} wants to be mates`); } return; } else net.send({ t: 'mate', to: m.id, yes: 1, no: mates.me.id });
@@ -379,19 +414,19 @@ function onMsg(m) {
   if (syncing || S.busy || !S.level) { pending.push(m); return; } apply(m);
 }
 function apply(m) {
-  if (m.t === 's') { const b = bytes(m.d), d = new Int16Array(b.slice().buffer); for (let i = 0; i + N - 1 < d.length; i += N) applySplat(d, i, false); } else if (m.t === 'd') { if (m.i <= S.level.world.names.length) complete(m.i, false, m.a ? V(m.a[0], 0, m.a[1]) : null); } else if (m.t === 'w') lathered(m); else if (m.t === 'wd') spotlessApe(m.p, false); else if (m.t === 'v') { const d = S.level.debris[m.i]; if (d && !d.state) { const p = S.players.get(m.id); p ? grab(d, p) : (d.state = 2, d.mesh.visible = false); } } }
-async function guestLoad(m) { pending.length = 0; if (await load(m.map, m.seed)) { arrive(); pending.splice(0).forEach(apply); } }
+  if (m.t === 's') { const b = bytes(m.d), d = new Int16Array(b.slice().buffer); for (let i = 0; i + N - 1 < d.length; i += N) applySplat(d, i, false); } else if (m.t === 'd') { if (m.i <= S.level.world.names.length) complete(m.i, false, m.a ? V(m.a[0], 0, m.a[1]) : null); } else if (m.t === 'w') lathered(m); else if (m.t === 'wd') spotlessApe(m.p, false); else if (m.t === 'ko') { if (fight()) covered(m.p, m.id); } else if (m.t === 'v') { const d = S.level.debris[m.i]; if (d && !d.state) { const p = S.players.get(m.id); p ? grab(d, p) : (d.state = 2, d.mesh.visible = false); } } }
+async function guestLoad(m) { pending.length = 0; S.early = false; S.game = isGame(m.g) ? m.g : 'clean'; if (await load(m.map, m.seed)) { arrive(); pending.splice(0).forEach(apply); } }
 // type a code, get a room. quiet: getting back into the one we were just in
 async function joinRoom(code, quiet) {
   if (S.joining) return; S.joining = true; pending.length = 0; const state = new Promise(r => { syncing = r; }), tell = t => { if (S.depot) S.depot.say(t); }; if (!quiet) tell('Hold on');
   try {
-    const m = await net.enter(code, tell); setMe(); vc.enter(quiet); vc.sync(); if (!m) { syncing = null; S.joining = false; sfx.join(); tell(''); if (quiet) say('Room’s yours now'); muddyMe(quiet); return; } if (m.map !== S.mapId || (m.map !== 'lobby' && m.seed !== S.seed)) { if (!(await load(m.map, m.seed))) throw Object.assign(new Error(''), { quiet: 1 }); } else muddyMe(quiet);
-    const st = await Promise.race([state, new Promise((_, n) => setTimeout(() => n(new Error('The room went quiet')), 15000))]), w = S.level.world; S.time = m.time; if (w.names.length) { w.unpack(await inflate(bytes(st.z))); st.done.forEach(i => w.clear(i)); st.gone.forEach(i => { const d = S.level.debris[i]; if (d) { d.state = 2; d.mesh.visible = false; } }); S.level.clumps?.snap(); } if (st.soon) S.depot?.countdown(st.soon);
+    const m = await net.enter(code, tell); setMe(); vc.enter(quiet); vc.sync(); if (!m) { syncing = null; S.joining = false; sfx.join(); tell(''); if (quiet) say('Room’s yours now'); muddyMe(quiet); return; } if (isGame(m.next)) S.next = m.next; S.depot?.posters(); S.game = isGame(m.g) ? m.g : 'clean'; if (m.map !== S.mapId || (m.map !== 'lobby' && m.seed !== S.seed)) { if (!(await load(m.map, m.seed))) throw Object.assign(new Error(''), { quiet: 1 }); } else muddyMe(quiet);
+    const st = await Promise.race([state, new Promise((_, n) => setTimeout(() => n(new Error('The room went quiet')), 15000))]), w = S.level.world; S.time = m.time; if (S.round && typeof m.left === 'number') { S.round.t = m.left; S.round.go = true; } if (w.names.length) { w.unpack(await inflate(bytes(st.z))); st.done.forEach(i => w.clear(i)); st.gone.forEach(i => { const d = S.level.debris[i]; if (d) { d.state = 2; d.mesh.visible = false; } }); S.level.clumps?.snap(); } if (st.soon) S.depot?.countdown(st.soon);
     for (const [i, x] of st.furs || []) if (i !== net.id) addPlayer(i).ape.wash?.unpack(await inflate(bytes(x))); syncing = null; S.joining = false; if (S.mode === 'loading') arrive(); tell(''); pending.splice(0).forEach(apply); sfx.join();
   } catch (e) { syncing = null; S.joining = false; if (e.quiet && S.mode !== 'loading') { tell(''); return; } net.close(); dropPlayers(); setMe(); if (S.mode === 'loading') { await load('lobby', 1); arrive(); } if (e.message) { if (S.depot) S.depot.say(e.message, true); else say('Lost the others. It’s just you now'); } }
 }
 const muddyMe = keepIt => { if (!keepIt && me) muddy(me); };
-function leaveRoom(quiet) { if (!net.active && !S.joining) return; net.close(); vc.leave(); S.joining = false; syncing = null; dropPlayers(); setMe(); if (me && !inMap()) muddy(me); if (S.depot) S.depot.dirty = true; if (!quiet) sfx.leave(); }
+function leaveRoom(quiet) { if (!net.active && !S.joining) return; net.close(); S.next = 'clean'; S.depot?.posters(); vc.leave(); S.joining = false; syncing = null; dropPlayers(); setMe(); if (me && !inMap()) muddy(me); if (S.depot) S.depot.dirty = true; if (!quiet) sfx.leave(); }
 async function joinMate(m) { if (S.joining) return; S.depot.page = 'CODE'; S.depot.say('Finding ' + (m.name || 'them')); S.joining = true; try { const code = await mates.where(m.id); S.joining = false; leaveRoom(true); joinRoom(code); } catch (e) { S.joining = false; S.depot?.say(e.message, true); } }
 const tagOf = (p, n) => { p.tag?.removeFromParent(); p.tag?.material.map.dispose(); p.tag?.material.dispose(); p.tag = nametag(n); p.g.add(p.tag); };
 function named(p, n) { p.raw = n; const first = !p.name; p.name = cleanName(n) || 'Player ' + (p.id + 1); tagOf(p, p.name); if (p.mid && mates.has(p.mid)) mates.add(p.mid, p.name); if (first && S.level && !S.busy) say(`${p.name} turned up`); if (menu.open) menu.dirty = true; if (S.depot) S.depot.dirty = true; } // names arrive with the first pose
@@ -403,12 +438,12 @@ const offPose = () => { const i = S.hand === 'left' ? 1 : 0; return S.pc || !RAW
 function netFrame(dt) {
   if (net.active && S.level) {
     sendT += dt; if (batch.length && sendT > 0.08) { sendT = 0; net.send({ t: 's', d: new Uint8Array(new Int16Array(batch).buffer) }); batch = []; } if (wet.size && sendT + dt > .06) { for (const [p, d] of wet) net.send({ t: 'w', p, d: new Uint8Array(new Int16Array(d).buffer) }); wet.clear(); } poseT += dt;
-    if (poseT > .05) { poseT = 0; const ti = S.hand === 'left' && !S.pc ? 0 : 1, f = +(S.mode === 'play'); if (f || S.pc) { toolRoot.getWorldPosition(tmp); toolRoot.getWorldQuaternion(q); } else { tmp.copy(RAW[ti].on ? HV[ti] : head); q.copy(HQ[ti]); } net.send({ t: 'p', n: mates.me.name, v: packLook(myRgb(), S.on), h: r3(head), hq: r3(hq), k: r3(tmp), kq: r3(q), tool: S.tool, f, l: +(S.hand === 'left' && !S.pc), o: offPose(), c: me ? me.side.flatMap(a => a.curl.map(v => Math.round(v * 9))).join('') : 0, u: useInfo && f ? [...r3(useInfo.a), ...r3(useInfo.b)] : null, s: Math.round(S.score) }); }
+    if (poseT > .05) { poseT = 0; const ti = S.hand === 'left' && !S.pc ? 0 : 1, f = +(S.mode === 'play'); if (f || S.pc) { toolRoot.getWorldPosition(tmp); toolRoot.getWorldQuaternion(q); } else { tmp.copy(RAW[ti].on ? HV[ti] : head); q.copy(HQ[ti]); } net.send({ t: 'p', n: mates.me.name, v: packLook(myRgb(), S.on), h: r3(head), hq: r3(hq), k: r3(tmp), kq: r3(q), tool: S.tool, j: S.paint, f, l: +(S.hand === 'left' && !S.pc), o: offPose(), c: me ? me.side.flatMap(a => a.curl.map(v => Math.round(v * 9))).join('') : 0, u: useInfo && f ? [...r3(useInfo.a), ...r3(useInfo.b)] : null, s: Math.round(S.score) }); }
   }
   const k = 1 - Math.exp(-dt * 16); for (const p of S.players.values()) {
-    const m = p.goal; if (!m) continue; const f = p.g.visible ? k : 1; p.g.visible = !!S.level && !loader.busy; p.hp.lerp(tmp.fromArray(m.h), f); p.hq.slerp(q.fromArray(m.hq), f); if (m.o) { p.op.lerp(tmp.fromArray(m.o), f); p.oq.slerp(q.fromArray(m.o, 3), f); } p.th.position.lerp(tmp.fromArray(m.k), f); p.th.quaternion.slerp(q.fromArray(m.kq), f); p.ms.forEach((x, i) => { x.visible = !!m.f && i === m.tool; }); { p.th.updateMatrixWorld(true); const hold = { p: V(), q: new THREE.Quaternion(), fist: !!m.f }; if (m.f) gripOn(m.tool, !!m.l, p.th.matrixWorld, p.th.quaternion, hold.p, hold.q); else { hold.p.copy(p.th.position); hold.q.copy(p.th.quaternion); } const of = m.o ? { p: p.op, q: p.oq } : null, hs = m.l ? [hold, of] : [of, hold]; if (/^\d{10}$/.test(m.c)) hs.forEach((h, i) => { if (h) h.curl = [...m.c.slice(i * 5, i * 5 + 5)].map(v => v / 9); }); p.ape.pose(p.hp, p.hq, hs, dt, !!m.u); p.ape.wash?.update(dt, p.hq, drip); p.tag.position.copy(p.hp); p.tag.position.y += .33; p.ape.root.visible = p.tag.visible = p.hp.distanceToSquared(head) > .1; // standing in someone's head shows you nothing instead of the inside of it
+    const m = p.goal; if (!m) continue; const f = p.g.visible ? k : 1; p.g.visible = !!S.level && !loader.busy; p.hp.lerp(tmp.fromArray(m.h), f); p.hq.slerp(q.fromArray(m.hq), f); if (m.o) { p.op.lerp(tmp.fromArray(m.o), f); p.oq.slerp(q.fromArray(m.o, 3), f); } p.th.position.lerp(tmp.fromArray(m.k), f); p.th.quaternion.slerp(q.fromArray(m.kq), f); p.ms.forEach((x, i) => { x.visible = !!m.f && i === m.tool; if (x.visible) paintTool(x, +m.j || 0); }); { p.th.updateMatrixWorld(true); const hold = { p: V(), q: new THREE.Quaternion(), fist: !!m.f }; if (m.f) gripOn(m.tool, !!m.l, p.th.matrixWorld, p.th.quaternion, hold.p, hold.q); else { hold.p.copy(p.th.position); hold.q.copy(p.th.quaternion); } const of = m.o ? { p: p.op, q: p.oq } : null, hs = m.l ? [hold, of] : [of, hold]; if (/^\d{10}$/.test(m.c)) hs.forEach((h, i) => { if (h) h.curl = [...m.c.slice(i * 5, i * 5 + 5)].map(v => v / 9); }); p.ape.pose(p.hp, p.hq, hs, dt, !!m.u); p.ape.wash?.update(dt, p.hq, drip); p.tag.position.copy(p.hp); p.tag.position.y += .33; p.ape.root.visible = p.tag.visible = p.hp.distanceToSquared(head) > .1; // standing in someone's head shows you nothing instead of the inside of it
     }
-    const T = TOOLS[m.tool]; p.g.updateMatrixWorld(true); p.tip.set(...T.tip).applyMatrix4(p.th.matrixWorld); if (m.u) { const a = tmp.fromArray(m.u), b = tmp2.fromArray(m.u, 3); if (T.kind === 'jet') drawJet(p.jt, T, p.tip, a.clone(), b.clone()); else p.jt.hide(); if (Math.random() < dt * 40) parts.emit(a.clone().lerp(b, Math.random()), vel.set(0, 0.3, 0), 0.5, '#eef8ff', 0.018, 0.4, -4, 0.8); if (T.kind === 'pad') { const mid = a.clone().add(b).multiplyScalar(0.5); p.th.worldToLocal(mid); setHead(p.ms[m.tool], mid, iq.identity()); } } else { p.jt.hide(); if (T.kind === 'pad') restHead(p.ms[m.tool]); }
+    const T = TOOLS[m.tool] || TOOLS[0]; p.g.updateMatrixWorld(true); p.tip.set(...T.tip).applyMatrix4(p.th.matrixWorld); if (m.u) { const a = tmp.fromArray(m.u), b = tmp2.fromArray(m.u, 3); if (T.kind === 'jet') drawJet(p.jt, T, p.tip, a.clone(), b.clone()); else p.jt.hide(); if (Math.random() < dt * 40) parts.emit(a.clone().lerp(b, Math.random()), vel.set(0, 0.3, 0), 0.5, fight() ? BROWN[0] : '#eef8ff', 0.018, 0.4, -4, 0.8); if (T.kind === 'pad') { const mid = a.clone().add(b).multiplyScalar(0.5); p.th.worldToLocal(mid); setHead(p.ms[m.tool], mid, iq.identity()); } } else { p.jt.hide(); if (T.kind === 'pad') restHead(p.ms[m.tool]); }
   }
 }
 
@@ -453,16 +488,17 @@ function step(dt, now, frame) {
   else if (S.mode === 'draw') drawing();
   else if (S.mode === 'lobby') { if (pressed('menu')) pause(); else if (S.pc && mouse.click) { S.typing = S.depot.click(aim.o, aim.d); if (!S.typing) S.ward?.click(aim.o, aim.d); } }
   else if (S.mode === 'play' && S.level) {
+    if (S.round?.hold) inp.use = false;
     if (!S.results) S.time += dt; if (pressed('menu')) pause(); else {
-      if (pressed('grip')) { wheel.open(aim.o.clone().addScaledVector(aim.d, S.pc ? 0.62 : 0.5), head, S.tool); sfx.open(); } if (wheel.group.visible) { inp.use = false; if (wheel.aim(aim.o, aim.d)) { sfx.hover(); buzz(toolCtrl(), 0.4, 18); } if (!inp.grip) { const i = wheel.close(); if (i >= 0) equip(i); } }
+      if (pressed('grip') && !fight()) { wheel.open(aim.o.clone().addScaledVector(aim.d, S.pc ? 0.62 : 0.5), head, S.tool); sfx.open(); } if (wheel.group.visible) { inp.use = false; if (wheel.aim(aim.o, aim.d)) { sfx.hover(); buzz(toolCtrl(), 0.4, 18); } if (!inp.grip) { const i = wheel.close(); if (i >= 0) equip(i); } }
       if (pressed('vision')) { S.vision = 4; S.only = null; stats.visions++; sfx.open(); } if (pressed('skip')) { if (tut.on) tut.next(); else equip(S.last); } tool(dt); tut.update(dt);
       if (tut.on) { // a new note shows up in front of you, then goes and sticks to your free hand
         const m = tut.panel.mesh, o = offCtrl(), hold = S.pc || !o ? 1e9 : 5; let sz = 1; if (S.pc) tmp.set(-.3, -.19, -.52).applyMatrix4(camera.matrixWorld); else if (tut.t < hold) { const f = fwd.clone(); f.y = Math.max(-.5, Math.min(.25, f.y)) - .1; tmp.copy(head).addScaledVector(f.normalize(), .55); } else { tmp.set(0, .135, -.01).applyMatrix4(o.matrixWorld); sz = .76; }
         if (tut.fresh || S.pc) { m.position.copy(tmp); if (tut.fresh) m.scale.setScalar(.3); tut.fresh = false; } else if (tut.t >= hold || m.position.distanceTo(tmp) > .12) m.position.lerp(tmp, 1 - Math.exp(-dt * (tut.t >= hold ? 12 : 4))); m.scale.setScalar(m.scale.x + (sz - m.scale.x) * Math.min(1, dt * 10)); m.lookAt(head); m.rotateZ(-.03); m.material.depthTest = tut.t >= hold; m.renderOrder = 30; }
       const L = S.level, w = L.world; if (!S.results && L.progress() > .985) for (let j = 1; j <= w.names.length; j++) if (!w.done[j] && w.frac(j) < .16) complete(j, true); if (!S.results && !L.remaining() && L.debris.every(d => d.state)) finishLevel(); }
-  } else if (S.mode === 'over') { S.overT += dt; if (S.overT > 2.6) { S.mode = 'pause'; openMenu('results'); } }
+  } else if (S.mode === 'over') { S.overT += dt; if (S.overT > 2.6) { S.results.shares = shares(); payday(); S.mode = 'pause'; openMenu('results'); } }
   if (S.depot && !loader.busy) { const ok = S.mode === 'lobby'; S.depot.update(dt, [0, 1].map(i => ok && RAW[i].on ? { tip: TIP[i], palm: HV[i] } : null), (i, k, ms) => buzz(byHand(sideOf(i)), k, ms)); S.ward?.update(dt, [0, 1].map(i => ok && RAW[i].on ? { tip: TIP[i], palm: HV[i] } : null), head, (i, k, ms) => buzz(byHand(sideOf(i)), k, ms)); } if (S.level) { S.level.clumps?.update(dt, popped); litter(dt); S.level.world.update(dt); }
-  if (pressed('mic') && S.mode !== 'landing' && !loader.busy) mic(); S.vision = Math.max(0, S.vision - dt); env.uVision.value = Math.min(1, S.vision * 1.5); env.uOnly.value = S.only && S.level ? S.level.world.names.indexOf(S.only) + 1 : 0; wheel.update(dt); paperwork(dt); drawMe(dt); netFrame(dt); vc.update(dt, S.players, head, hq, loader.busy || menu.open || S.mode === 'landing');
+  if (pressed('mic') && S.mode !== 'landing' && !loader.busy) mic(); S.vision = Math.max(0, S.vision - dt); env.uVision.value = Math.min(1, S.vision * 1.5); env.uOnly.value = S.only && S.level ? S.level.world.names.indexOf(S.only) + 1 : 0; wheel.update(dt); ticking(dt); paperwork(dt); drawMe(dt); wearWatch(); netFrame(dt); paintTool(models[S.tool], S.paint); vc.update(dt, S.players, head, hq, loader.busy || menu.open || S.mode === 'landing');
   parts.u.h.value = renderer.xr.isPresenting ? renderer.xr.getBaseLayer?.()?.framebufferHeight || 1760 : renderer.domElement.height; parts.update(dt); mouse.click = false; S.fr = (S.fr || 0) + 1; const mir = !loader.busy && S.mirrors?.pick(head, fwd, pace.lv > 1 ? 3 : 9); if (!S.noRender) { renderer.render(scene, camera); if (mir) reflect(dt); }
 }
 // you, whole, for the mirror: the one you walk round in has no head, since you're looking out of it
@@ -486,4 +522,4 @@ $('vr').onclick = () => enterXR().catch(() => {}); $('pc').onclick = async () =>
   const has = m => navigator.xr?.isSessionSupported(m).catch(() => false) ?? false; S.xrAR = !!(await has('immersive-ar')); const vr = S.xrAR || (await has('immersive-vr')); $('get').hidden = APP; if (vr && !APP) { const st = await navigator.permissions?.query({ name: 'microphone' }).catch(() => null), m = $('mic'); m.hidden = st?.state === 'granted'; m.onclick = async () => { try { (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach(t => t.stop()); m.lastElementChild.textContent = 'Done. A turns it on and off in the game'; m.disabled = true; } catch { m.lastElementChild.textContent = 'The browser said no. Allow it in the site settings, by the address bar'; } }; } $('vr').disabled = !vr; $('vrt').textContent = vr ? 'Put the headset on' : 'Needs a Quest'; $('vrs').textContent = vr ? 'Drops you in the depot' : 'Open this page in the headset’s browser'; if (matchMedia('(pointer: coarse)').matches && !vr) $('pc').hidden = true;
   if (!APP) return backdrop(); BOOT.log('game loaded'); let on = false; setTimeout(() => { if (!on) backdrop(); }, 6000); const s = await window.CTX.ready; on = true; S.xrAR = BOOT.mode === 'immersive-ar'; if (s) { $('landing').hidden = true; await inside(s); } else backdrop();
 })();
-if (params.has('test')) window.spotless = { get vc() { return vc; }, THREE, V, spotlessApe, S, net, step, aim, mouse, keys, rig, camera, scene, renderer, menu, tut, wheel, equip, startMap, joinRoom, leaveRoom, toDepot, complete, pct, castLevel, roomPage, scanRoom, startDrawing, go, menuRoute: () => menuRoute, mates, head, enterXR, body, HV, HQ, TIP, RAW, loader, env, back, stats: () => stats, me: () => me, pause, resume, drawPts };
+if (params.has('test')) window.spotless = { bank, watch, setGame, covered, finishLevel, get vc() { return vc; }, THREE, V, spotlessApe, S, net, step, aim, mouse, keys, rig, camera, scene, renderer, menu, tut, wheel, equip, startMap, joinRoom, leaveRoom, toDepot, complete, pct, castLevel, roomPage, scanRoom, startDrawing, go, menuRoute: () => menuRoute, mates, head, enterXR, body, HV, HQ, TIP, RAW, loader, env, back, stats: () => stats, me: () => me, pause, resume, drawPts };

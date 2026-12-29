@@ -4,7 +4,7 @@ import * as THREE from '../vendor/three.module.js';
 import { GRIMP } from './assets.js';
 import { rng } from './noise.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), M = new THREE.Matrix4(), a = V(), b = V(), c = V(), d = V(), q = new THREE.Quaternion();
-export const MUD = 5;
+export const MUD = 5, SLING = 6; // SLING: the mud gun in a fight
 // per tick at the centre of the brush, indexed like TOOLS. `soft` is what mud loses when it is soaped.
 const FX = [
   { r: .13, mud: -8, soft: -52, foam: -62, wet: 60 }, // washer
@@ -13,6 +13,7 @@ const FX = [
   { r: .09, mud: -4, soft: -20, foam: -190, wet: -70 }, // squeegee
   { r: .15, mud: 0, soft: 0, foam: -34, wet: -20 }, // vacuum, also a hair dryer
   { r: .062, mud: 210, soft: 210, foam: 0, wet: 0 }, // mud
+  { r: .1, mud: 62, soft: 62, foam: 0, wet: 0 }, // slung mud
 ];
 // hit shapes in the rest pose: bone, ends, radius
 const caps = () => { const f = (v, s) => V(v[0] * s, v[1], v[2]), G = GRIMP, l = [[1, V(0, .035, .02), V(0, .035, .02), .172], [0, V(0, -.2, .05), V(0, -.39, .05), .115]]; for (const s of [1, -1]) { const o = s > 0 ? 2 : 16; l.push([o, f(G.S, s), f(G.E, s), .062], [o + 1, f(G.E, s), f(G.W, s), .055], [o + 3, f([.6, -.65, .06], s), f([.6, -.65, .06], s), .09]); } return l; };
@@ -31,6 +32,8 @@ export class Wash {
     for (const p of this.parts) p.w.fill(0); const r = rng(seed * 7 + id * 7919 + 13); for (let i = 0; i < 46; i++) { const p = this.parts[r() < .55 ? 0 : 1], v = Math.floor(r() * p.n) * 3; this.splat(MUD, a.set(p.P[v], p.P[v + 1], p.P[v + 2]), .55 + r() * .75); }
     this.clean = false; this.count(); this.start = Math.max(.01, this.mud);
   }
+  // head and body count half each, so plastering someone's face is not enough
+  get cover() { return this.parts.reduce((a, p) => { let m = 0; for (let i = 0; i < p.w.length; i += 4) m += p.w[i]; return a + Math.min(1, m / (255 * p.n) / .42) / 2; }, 0); }
   count() { let m = 0, f = 0, w = 0; for (const p of this.parts) for (let i = 0; i < p.w.length; i += 4) { m += p.w[i]; f += p.w[i + 1]; w += p.w[i + 2]; } const k = 255 * this.n; this.mud = m / k; this.foam = f / k; this.wet = w / k; }
   get frac() { return Math.min(1, this.mud / this.start); }
   // paint at a rest-pose point, returns how much mud and foam came off

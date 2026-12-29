@@ -31,6 +31,16 @@ export function setHead(g, pos, quat) { // tool-local pose for the head
 }
 export function restHead(g) { setHead(g, rest, q0); }
 
+// Paint jobs from the shop. Only the coloured plastic changes: rubber, steel and stickers in black and white stay as they are.
+const COATS = [null, '#e01b1b', '#1746e8', '#e9edf0', '#ffb81f', 'rainbow'], coats = new Map(), hue = new THREE.Color();
+function coat(geo, mat, n) {
+  const k = geo.uuid + n; if (coats.has(k)) return coats.get(k); const c = geo.attributes.color, P = geo.attributes.position, out = new Float32Array(P.count * 3), g = new THREE.BufferGeometry(); let any = false;
+  for (const a in geo.attributes) g.setAttribute(a, geo.attributes[a]); g.setIndex(geo.index); g.boundingSphere = geo.boundingSphere;
+  for (let i = 0; i < P.count; i++) { let r = c.getX(i), G = c.getY(i), b = c.getZ(i); const hi = Math.max(r, G, b), lo = Math.min(r, G, b); if (hi > .12 && (hi - lo) / hi > .55) { any = true; if (n === 5) hue.setHSL(((P.getZ(i) * 2.2 + P.getY(i)) % 1 + 1) % 1, .95, .52); else hue.set(COATS[n]); const v = .55 + .45 * Math.min(1, hi); r = hue.r * v; G = hue.g * v; b = hue.b * v; } out.set([r, G, b], i * 3); }
+  let m = mat; if (any) { g.setAttribute('color', new THREE.BufferAttribute(out, 3)); if (n === 3 || n === 4) { m = mat.clone(); m.metalness = .92; m.roughness = .2; m.envMapIntensity = 1.5; } } const res = [any ? g : geo, m]; coats.set(k, res); return res;
+}
+export function paintTool(model, n = 0) { if (model.userData.coat === n) return; model.userData.coat = n; model.traverse(o => { if (!o.isMesh || !o.geometry.attributes.color) return; const [g, m] = o.userData.plain ??= [o.geometry, o.material]; [o.geometry, o.material] = n && COATS[n] ? coat(g, m, n) : [g, m]; }); }
+
 // ---------- jets ----------
 export class Jet {
   constructor(scene) {
